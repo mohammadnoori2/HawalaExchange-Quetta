@@ -24,6 +24,7 @@ public class TenantReferenceVisualTests
     static void Property(object component,Type owner,string name,object value)=>owner.GetProperty(name,Hidden)!.SetValue(component,value);
 
     [Theory]
+    [InlineData("appearance")]
     [InlineData("deposit")]
     [InlineData("exchange")]
     [InlineData("execution")]
@@ -43,7 +44,7 @@ public class TenantReferenceVisualTests
         collection.AddSingleton(hawalas.Object).AddSingleton(new UiConnectionState()).AddSingleton(Microsoft.Extensions.Options.Options.Create(new Microsoft.AspNetCore.Components.Server.CircuitOptions())).AddSingleton(balances.Object).AddSingleton(permissions.Object).AddSingleton(company.Object).AddSingleton(options).AddSingleton(new ApplicationDbContext(options,tenant))
             .AddSingleton(new AppDateDisplay(options,tenant)).AddSingleton(new UiReferenceDataCache(tenant,Mock.Of<ICurrencyService>(),Mock.Of<IPaymentLocationService>(),company.Object)).AddSingleton<NavigationManager>(new TestNavigation());
         using var services=collection.BuildServiceProvider();await using var renderer=new PreviewRenderer(services,services.GetRequiredService<ILoggerFactory>());
-        var renderType=scenario switch{"deposit"=>typeof(DepositPreview),"exchange"=>typeof(ExchangePreview),"correspondents"=>typeof(CorrespondentsPreview),_=>typeof(PendingPreview)};
+        var renderType=scenario switch{"appearance"=>typeof(HawalaExchange.Web.Components.Pages.Appearance),"deposit"=>typeof(DepositPreview),"exchange"=>typeof(ExchangePreview),"correspondents"=>typeof(CorrespondentsPreview),_=>typeof(PendingPreview)};
         await renderer.Dispatcher.InvokeAsync(async()=>{
             var parameters=scenario is "deposit" or "exchange"?new Dictionary<string,object?>{{"IsVisible",true}}:scenario=="execution"?new Dictionary<string,object?>{{"Execution",true}}:new();
             var view=renderer.BeginRenderingComponent(renderType,ParameterView.FromDictionary(parameters));await view.QuiescenceTask;

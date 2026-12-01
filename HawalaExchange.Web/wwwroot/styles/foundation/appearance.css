@@ -1,0 +1,65 @@
+@font-face {
+    font-family: 'AppearanceVazirmatn';
+    src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype');
+    font-display: swap;
+}
+/* Screen-only: receipt/PDF islands and browser print keep their own typography. */
+@media screen {
+    body[data-appearance-font] { --ui-font-family: var(--appearance-font-family); }
+    body[data-appearance-font] :is(.app-shell,.modal,.appearance-settings) { --ui-font-family: var(--appearance-font-family); }
+    body[data-appearance-font] :is(.app-shell,.modal,.appearance-settings) :not(.bi):not([class*='bi-']):not(svg):not(svg *):not(.hawala-receipt):not(.hawala-receipt *):not([data-no-appearance]):not([data-no-appearance] *) {
+        font-family: var(--appearance-font-family) !important;
+    }
+    body[data-appearance-size]:not([data-appearance-size='normal']) :is(.form-control,.form-select,button.btn,.btn-modern,td,th):not(.hawala-receipt *):not([data-no-appearance] *) {
+        height: auto !important;
+        line-height: 1.6;
+    }
+    body[data-appearance-size]:not([data-appearance-size='normal']) :is(.form-control,.form-select) { min-height: 2.5em; }
+    .appearance-settings { max-width: 1100px; margin-inline: auto; }
+    .appearance-preview { background: var(--surface-muted); color: var(--app-ink); line-height: 1.8; }
+}
+/* Desktop can overflow too: large text must remain reachable inside each panel. */
+@media screen {
+    body[data-appearance-size] :is(.app-content,.page-wrapper,.dashboard-wrapper,.platform-workspace,.platform-content,.table-card,.table-card-body,.modern-card,.card-body,.correspondent-hawala-panel) {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        box-sizing: border-box;
+    }
+    body[data-appearance-size] :is(.table-scroll-wrapper,.table-responsive,.table-card-body,.statement-table-wrap,.report-table-wrapper) {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow-x: auto !important;
+        overscroll-behavior-inline: contain;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: auto;
+    }
+    body[data-appearance-size] .modal-body { overflow-x: auto !important; }
+    body[data-appearance-size] :is(.page-actions,.table-card-header,.table-card-footer,.panel-header,.filter-actions) { flex-wrap: wrap; }
+    body[data-appearance-size] :is(.row,.d-flex,[class*='grid']) > * { min-inline-size: 0; }
+    body[data-appearance-size] :is(.form-label,.page-title,.modal-title) { overflow-wrap: anywhere; }
+    [data-appearance-scroll]:focus-visible { outline: 2px solid var(--app-primary,#1768e8); outline-offset: -2px; }
+}
+@media screen {
+    body:is([data-appearance-size='large'],[data-appearance-size='xlarge']) .reference-kpi-balances { max-height: none !important; }
+    body:is([data-appearance-size='large'],[data-appearance-size='xlarge']) .reference-kpi-balances strong { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; white-space: normal; }
+}
+
+@media screen {
+    /* Measurement is synchronous and does not change receipt or print typography. */
+    body[data-appearance-measuring] :is(.app-shell,.modal,.appearance-settings),
+    body[data-appearance-measuring] :is(.app-shell,.modal,.appearance-settings) * {
+        transition: none !important;
+    }
+}
+@media screen {
+    /* Browser-owned bottom scrollbar: thumb size reflects the visible table width. */
+    [data-appearance-scroll] {
+        overflow-x: scroll !important;
+        scrollbar-width: auto !important;
+        scrollbar-color: #637e9e var(--surface-muted,#e8eef6);
+        -ms-overflow-style: scrollbar !important;
+    }
+    [data-appearance-scroll]::-webkit-scrollbar { height: 14px; }
+    [data-appearance-scroll]::-webkit-scrollbar-track { background: var(--surface-muted,#e8eef6); }
+    [data-appearance-scroll]::-webkit-scrollbar-thumb { background: #637e9e; border-radius: 7px; border: 2px solid var(--surface-muted,#e8eef6); }
+}

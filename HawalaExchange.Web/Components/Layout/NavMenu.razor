@@ -1,4 +1,4 @@
-@* NavMenu.razor *@
+﻿@* NavMenu.razor *@
 @implements IDisposable
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.EntityFrameworkCore
@@ -40,6 +40,7 @@
                         <div class="nav-item px-3"><NavLink class="nav-link-custom" href="/platform/users"><span class="bi bi-person-gear" aria-hidden="true"></span> مدیران پلتفرم</NavLink></div>
                     </AuthorizeView>
                     <AuthorizeView Policy="PlatformAudit" Context="platformAuditAuth"><div class="nav-item px-3"><NavLink class="nav-link-custom" href="/platform/audit"><span class="bi bi-shield-check"></span> رویدادهای امنیتی</NavLink></div></AuthorizeView>
+                    <div class="nav-item px-3"><NavLink class="nav-link-custom" href="/appearance"><span class="bi bi-fonts" aria-hidden="true"></span> تنظیمات ظاهر</NavLink></div>
                     <div class="nav-divider"></div>
                 </Authorized>
             </AuthorizeView>
@@ -170,7 +171,7 @@
             <!-- ========================================= -->
             <!-- ⚙️ تنظیمات سیستم - منوی تودرتو -->
             <!-- ========================================= -->
-            <PermissionView Any="Branches.View,PaymentLocations.View,Users.View,Currencies.View,Rates.View,AccountLimits.View,CashAlerts.View,Settings.View"><details class="nav-item nav-menu-group px-3" open="@IsSectionActive("settings")">
+            <details class="nav-item nav-menu-group px-3" open="@IsSectionActive("settings")">
                 <summary class="nav-link-custom nav-link-toggle">
                     <span class="bi bi-gear"></span> تنظیمات سیستم
                     <span class="toggle-icon">
@@ -217,13 +218,13 @@
                             <span class="bi bi-bell"></span> هشدار موجودی صندوق
                         </NavLink></PermissionView>
 
-                    <ThemeToggle MenuItem="true" />
+                    <NavLink class="nav-link-custom sub-link" href="/appearance"><span class="bi bi-fonts"></span> تنظیمات ظاهر</NavLink>
                     <PermissionView Permission="Settings.View"><NavLink class="nav-link-custom sub-link" href="company-settings">
                         <i class="bi bi-building"></i>
                         تنظیمات شرکت
                     </NavLink></PermissionView>
                 </div>
-            </details></PermissionView>
+            </details>
 
             <div class="nav-divider"></div>
 
@@ -403,7 +404,7 @@
     {
         "hawala" => IsCurrentPath("hawala-transactions", "hawala-receive", "hawala-pending", "hawala-cash-executed"),
         "accounting" => IsCurrentPath("ledger", "capital-investment", "expenses"),
-        "settings" => IsCurrentPath("branches", "payment-locations", "users", "currencies", "exchangerates", "account-limits", "cash-balance-alerts", "company-settings"),
+        "settings" => IsCurrentPath("branches", "payment-locations", "users", "currencies", "exchangerates", "account-limits", "cash-balance-alerts", "company-settings", "appearance"),
         "reports" => IsCurrentPath("reports"),
         _ => false
     };

@@ -1,4 +1,4 @@
-@inherits LayoutComponentBase
+﻿@inherits LayoutComponentBase
 @layout MainLayout
 @inject NavigationManager Navigation
 
@@ -15,6 +15,7 @@
             <AuthorizeView Context="platformIdentity">
                 <span class="platform-identity"><i class="bi bi-person-circle" aria-hidden="true"></i><span>@platformIdentity.User.Identity?.Name</span></span>
             </AuthorizeView>
+            <a class="btn btn-sm btn-outline-secondary" href="/appearance"><i class="bi bi-fonts" aria-hidden="true"></i> ظاهر</a>
             <a class="btn btn-sm btn-outline-secondary" href="/profile"><i class="bi bi-person-gear" aria-hidden="true"></i> پروفایل من</a>
         </div>
     </header>

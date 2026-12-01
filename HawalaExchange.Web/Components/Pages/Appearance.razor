@@ -1,0 +1,42 @@
+@page "/appearance"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+<PageTitle>تنظیمات ظاهر</PageTitle>
+<div class="page-wrapper appearance-settings" data-appearance-editor>
+    <AppPageHeader Title="تنظیمات ظاهر" Subtitle="فونت و اندازه متن مخصوص حساب شما" Icon="bi-fonts" />
+    <section class="modern-card p-4" aria-label="تنظیم فونت و اندازه متن">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="appearance-font">نوع فونت</label>
+                <select id="appearance-font" class="form-select" data-appearance-font disabled>
+                    <option value="vazirmatn">وزیرمتن (پیش‌فرض)</option>
+                    <option value="tahoma">Tahoma — تاهوما</option>
+                    <option value="arial">Arial — آریال</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="appearance-size">اندازه متن</label>
+                <select id="appearance-size" class="form-select" data-appearance-size disabled>
+                    <option value="small">کوچک</option>
+                    <option value="normal" selected>معمولی (پیش‌فرض)</option>
+                    <option value="large">بزرگ</option>
+                    <option value="xlarge">خیلی بزرگ</option>
+                </select>
+            </div>
+        </div>
+        <div class="appearance-preview p-3 my-4 border rounded" aria-label="پیش‌نمایش زنده">
+            <h5>پیش‌نمایش خوانایی متن</h5>
+            <p>نام فرستنده، گیرنده و اطلاعات حساب با فونت انتخاب‌شده نمایش داده می‌شود.</p>
+            <strong><bdi>125,000 AFN · 1,500 USD</bdi></strong>
+        </div>
+        <p class="text-muted">این تنظیمات پس از ذخیره، برای حساب شما در تمام سیستم و کمپیوترهای دیگر اعمال می‌شود. رسیدهای چاپی تغییر نمی‌کنند.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary" data-appearance-save disabled>ذخیره تنظیمات</button>
+            <button type="button" class="btn btn-outline-secondary" data-appearance-reset disabled>بازگردانی به پیش‌فرض</button>
+            <ThemeToggle />
+        </div>
+        <p class="mt-3 mb-0" role="status" aria-live="polite" data-appearance-status>در حال بارگذاری تنظیمات…</p>
+    </section>
+</div>

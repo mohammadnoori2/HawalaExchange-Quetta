@@ -301,7 +301,9 @@ window.renderMiniChart = function (canvasId, labels, data) {
                 const color = getComputedStyle(document.documentElement).getPropertyValue('--app-ink').trim() || '#172033';
                 ctx.save();
                 ctx.fillStyle = color;
-                ctx.font = '10px Tahoma, sans-serif';
+                const textScale = { small: .9, normal: 1, large: 1.15, xlarge: 1.3 }[document.body.dataset.appearanceSize] || 1;
+                const textFont = getComputedStyle(document.body).getPropertyValue('--appearance-font-family').trim() || 'Tahoma, sans-serif';
+                ctx.font = `${10 * textScale}px ${textFont}`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
                 chart.getDatasetMeta(0).data.forEach((bar, index) => {

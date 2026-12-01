@@ -1,4 +1,4 @@
-using AutoMapper;
+﻿using AutoMapper;
 using HawalaExchange.Application.DTOs;
 using HawalaExchange.Application.Interfaces;
 using HawalaExchange.Application.Interfaces.Services;
@@ -58,6 +58,7 @@ public partial class Program
         // [ValidateAntiForgeryToken] is an MVC ViewFeatures filter. AddControllers
         // alone omits its registration, even when antiforgery middleware is enabled.
         builder.Services.AddControllersWithViews();
+        builder.Services.AddScoped<HawalaExchange.Web.Services.IAppearancePreferenceStore, HawalaExchange.Web.Services.AppearancePreferenceStore>();
 
         // ============================================================
         // 2. Database Context

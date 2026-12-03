@@ -136,6 +136,27 @@ public class MoneyExchangeOperationService : IMoneyExchangeOperationService
             if (exchange == null)
                 throw new KeyNotFoundException($"تبدیل پول با شناسه {id} یافت نشد.");
 
+            if (dto.FromAccountId == exchange.FromAccountId && dto.ToAccountId == exchange.ToAccountId &&
+                dto.FromCurrencyId == exchange.FromCurrencyId && dto.ToCurrencyId == exchange.ToCurrencyId &&
+                dto.FromAmount == exchange.FromAmount && dto.ToAmount == exchange.ToAmount && dto.ExchangeRate == exchange.ExchangeRate &&
+                // Existing documents keep their original profit currency; the submitted
+                // value is overridden below and cannot itself change financial postings.
+                dto.OperationType == exchange.OperationType &&
+                dto.CommissionAmount == exchange.CommissionAmount && dto.ExternalFeeAmount == exchange.ExternalFeeAmount &&
+                dto.ExchangeDate == exchange.ExchangeDate)
+            {
+                var description = string.IsNullOrWhiteSpace(dto.Description) ? "ثبت تبدیل پول" : dto.Description.Trim();
+                if (exchange.Description != description)
+                {
+                    exchange.Description = description;
+                    exchange.ModifiedAt = DateTime.UtcNow;
+                    exchange.ModifiedBy = GetCurrentUserId();
+                    await _context.SaveChangesAsync();
+                }
+                await dbTransaction.CommitAsync();
+                return await GetByIdAsync(id) ?? throw new InvalidOperationException("تبدیل پول یافت نشد.");
+            }
+
             // ارز مفاد هر سند تاریخی ثابت می‌ماند. فقط سندهای قدیمی فاقد این مقدار،
             // هنگام ویرایش ارز اصلی فعلی تنظیمات را دریافت می‌کنند.
             dto.ProfitCurrencyId = exchange.ProfitCurrencyId

@@ -110,6 +110,22 @@ public class AccountMoneyOperationService : IAccountMoneyOperationService
             if (operation == null)
                 throw new KeyNotFoundException($"عملیات با شناسه {id} یافت نشد.");
 
+            var description = string.IsNullOrWhiteSpace(dto.Description) ? GetDefaultDescription(dto.OperationType) : dto.Description.Trim();
+            if (dto.AccountId == operation.AccountId && dto.CashOrBankAccountId == operation.CashOrBankAccountId &&
+                dto.CurrencyId == operation.CurrencyId && dto.Amount == operation.Amount &&
+                dto.OperationType == operation.OperationType && dto.OperationDate == operation.OperationDate)
+            {
+                if (operation.Description != description)
+                {
+                    operation.Description = description;
+                    operation.ModifiedAt = DateTime.UtcNow;
+                    operation.ModifiedBy = GetCurrentUserId();
+                    await _context.SaveChangesAsync();
+                }
+                await dbTransaction.CommitAsync();
+                return await GetByIdAsync(id) ?? throw new InvalidOperationException("عملیات یافت نشد.");
+            }
+
             await ValidateAccountsAsync(
                 dto.AccountId,
                 dto.CashOrBankAccountId,

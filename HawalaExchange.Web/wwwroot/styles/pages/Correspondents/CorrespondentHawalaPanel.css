@@ -199,3 +199,22 @@
 .settlement-converted-row:hover > td {
     background-color: var(--tone-success-bg, #d1fae5) !important;
 }
+
+.hawala-bottom-scrollbar {
+    position: fixed;
+    bottom: 0;
+    z-index: 1020;
+    height: 18px;
+    overflow-x: scroll;
+    overflow-y: hidden;
+    background: var(--surface, #fff);
+    border-top: 1px solid var(--app-border, #e5e7eb);
+}
+.hawala-bottom-scrollbar[hidden] { display: none; }
+.hawala-bottom-scrollbar > div { height: 1px; }
+
+:root[data-bs-theme="dark"] .hawala-bottom-scrollbar {
+    background-color: #263548;
+    border-top-color: #64748b;
+    scrollbar-color: #cbd5e1 #263548;
+}

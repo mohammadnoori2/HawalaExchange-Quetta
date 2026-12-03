@@ -20,13 +20,13 @@ using Xunit;
 public abstract class LocationCorrectionScenarios
 {
     protected abstract ApplicationDbContext Context();
-    protected static HawalaService Service(ApplicationDbContext db)
+    internal static HawalaService Service(ApplicationDbContext db)
     {
         var mapper=new MapperConfiguration(c=>c.AddProfile<MappingProfile>(),NullLoggerFactory.Instance).CreateMapper();
         return new(db,mapper,Mock.Of<ILedgerService>(),Mock.Of<IAccountService>(),Mock.Of<IAuditLogService>(),Mock.Of<IFileService>());
     }
-    protected sealed record Sample(long Root,long Child,long Source,long OldOwner,long NewOwner,long OldAccount,long NewAccount,long OldLocation,long NewLocation,long Currency,long Usd);
-    protected static async Task<Sample> Seed(ApplicationDbContext db)
+    protected internal sealed record Sample(long Root,long Child,long Source,long OldOwner,long NewOwner,long OldAccount,long NewAccount,long OldLocation,long NewLocation,long Currency,long Usd);
+    internal static async Task<Sample> Seed(ApplicationDbContext db)
     {
         var key=Guid.NewGuid().ToString("N")[..10];
         var afn=await db.Currencies.Where(x=>x.Code=="AFN").Select(x=>x.Id).SingleAsync();

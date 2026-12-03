@@ -1,4 +1,4 @@
-﻿@page "/correspondents/{CorrespondentId:long}/hawala-import"
+@page "/correspondents/{CorrespondentId:long}/hawala-import"
 @page "/correspondents/{CorrespondentId:long}/hawala-import/preview/{PreviewBatchId:long}"
 @using HawalaExchange.Application.DTOs
 @using HawalaExchange.Application.Interfaces.Services
@@ -397,6 +397,7 @@
                                 </td></tr>
                         }</tbody>
                     </table></div>
+                    <TableBottomScrollbar TableId="import-record-selection" />
                     <RecordAmountStatus ScopeId="import-record-selection" />
                 </div>
                 <div class="modal-footer"><button class="btn btn-secondary" @onclick="() => selectedHistoryGroup = null">بستن</button></div>

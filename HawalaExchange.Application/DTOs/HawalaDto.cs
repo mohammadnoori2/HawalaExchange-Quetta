@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 using HawalaExchange.Application.Services;
@@ -245,6 +245,7 @@ namespace HawalaExchange.Application.DTOs
         public bool IncludeTotalAmount { get; set; }
         public bool IncludeDirectCommissionTotals { get; set; }
         public bool IncludeBrowserAmounts { get; set; }
+        public bool OmitPartyDetails { get; set; }
         public bool PreferExactIdentifiers { get; set; }
     }
 

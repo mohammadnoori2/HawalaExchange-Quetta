@@ -1,7 +1,14 @@
 import { paintAmountStatus } from './selection-amounts.js';
 const scopes = new Map();
+const localSelectionLimit = 50;
+// Two lists of 700 safe integer IDs fit in the default 32 KiB SignalR frame.
+const selectionDeltaSize = 700;
+const usesServerTotals = state => state.selected.size > localSelectionLimit ||
+    [...state.selected].some(id => !state.visible.has(id));
+const selectionKey = state => JSON.stringify([state.resetKey, state.amountVersion, [...state.selected].sort((a, b) => a - b)]);
 
-export function mount(id, dotnet, selectedIds, visibleIds, resetKey = '', amountRows = null, amountEpoch = '') {
+
+export function mount(id, dotnet, selectedIds, visibleIds, resetKey = '', amountRows = null, amountEpoch = '', preparedSummary = null) {
     const table = document.getElementById(id);
     if (!table) return;
     let state = scopes.get(id);
@@ -29,7 +36,18 @@ export function mount(id, dotnet, selectedIds, visibleIds, resetKey = '', amount
             }
             if (state.amountEnabled) {
                 cancelAnimationFrame(state.amountFrame);
-                state.amountFrame = requestAnimationFrame(() => paintAmountStatus(id, state.selected, state.amounts, state.amountError));
+                state.amountFrame = requestAnimationFrame(() => {
+                    try {
+                        const server = usesServerTotals(state);
+                        const current = server && state.summaryKey === selectionKey(state);
+                        paintAmountStatus(id, state.selected, state.amounts,
+                            server ? current && !state.summary : state.amountError,
+                            current ? state.summary : null, server);
+                    } catch (error) {
+                        console.warn('Unable to display selected hawala amounts.', error);
+                        paintAmountStatus(id, state.selected, new Map(), true);
+                    }
+                });
             }
         };
         const notify = () => {
@@ -38,11 +56,14 @@ export function mount(id, dotnet, selectedIds, visibleIds, resetKey = '', amount
             const ref = state.dotnet, version = state.resetKey;
             state.synced = new Set(state.selected);
             // Keep each inbound SignalR message comfortably below its default 32 KiB limit.
+            state.pendingUpdates = (state.pendingUpdates || 0) + 1;
             state.queue = (state.queue || Promise.resolve()).then(async () => {
-                for (let index = 0; index < Math.max(added.length, removed.length); index += 200)
-                    await ref.invokeMethodAsync('UpdateVisibleSelection', added.slice(index, index + 200), removed.slice(index, index + 200), version);
+                for (let index = 0; index < Math.max(added.length, removed.length); index += selectionDeltaSize)
+                    await ref.invokeMethodAsync('UpdateVisibleSelection',
+                        added.slice(index, index + selectionDeltaSize),
+                        removed.slice(index, index + selectionDeltaSize), version);
                 await completeAmounts(state);
-            }).catch(() => {});
+            }).catch(() => {}).finally(() => { state.pendingUpdates--; });
         };
         const range = end => {
             const ordered = cells().map(key);
@@ -133,20 +154,32 @@ export function mount(id, dotnet, selectedIds, visibleIds, resetKey = '', amount
         state.paint = paint; state.finish = finish;
     }
     state.dotnet = dotnet;
-    if (state.resetKey !== resetKey || state.amountEpoch !== amountEpoch) { state.amounts.clear(); state.amountError = false; state.amountVersion = (state.amountVersion || 0) + 1; }
+    const resetChanged = state.resetKey !== resetKey;
+    if (resetChanged || state.amountEpoch !== amountEpoch) { state.amounts.clear(); state.amountError = false; state.amountVersion = (state.amountVersion || 0) + 1; }
     state.amountEpoch = amountEpoch;
     state.amountEnabled = amountRows !== null;
     if (amountRows) for (const row of amountRows) state.amounts.set(Number(row.id), row);
     state.resetKey = resetKey;
-    state.synced = new Set(selectedIds);
     state.visible = new Set(visibleIds);
-    if (!state.dragging) state.selected = new Set(selectedIds);
+    if (resetChanged || (!state.dragging && !state.pendingUpdates)) {
+        state.synced = new Set(selectedIds);
+        state.selected = new Set(selectedIds);
+        if (preparedSummary?.count === state.selected.size) {
+            state.summary = preparedSummary;
+            state.summaryKey = selectionKey(state);
+        }
+    }
     state.paint();
     if (state.amountEnabled) state.queue = (state.queue || Promise.resolve()).then(() => completeAmounts(state)).catch(() => {});
 }
 
 async function completeAmounts(state) {
-    if (!state.amountEnabled || state.controller.signal.aborted || state.amountError) return;
+    if (!state.amountEnabled || state.controller.signal.aborted || !state.selected.size) return;
+    if (usesServerTotals(state)) {
+        scheduleServerTotals(state);
+        return;
+    }
+    if (state.amountError) return;
     const missing = [...state.selected].filter(id => !state.amounts.has(id));
     const version = state.amountVersion;
     for (let index = 0; index < missing.length; index += 200) {
@@ -163,6 +196,32 @@ async function completeAmounts(state) {
     if (missing.length) state.paint();
 }
 
+function scheduleServerTotals(state) {
+    const key = selectionKey(state);
+    if (state.summaryKey === key || state.requestKey === key) return;
+    clearTimeout(state.summaryTimer);
+    state.requestKey = key;
+    state.summaryTimer = setTimeout(async () => {
+        const isCurrent = () => !state.controller.signal.aborted && !state.dragging &&
+            usesServerTotals(state) && key === selectionKey(state);
+        try {
+            await state.queue;
+            if (!isCurrent()) return;
+            const summary = await state.dotnet.invokeMethodAsync('ReadSelectionSummary', state.resetKey);
+            if (!isCurrent()) return;
+            state.summary = summary?.count === state.selected.size ? summary : null;
+            state.summaryKey = key;
+        } catch {
+            if (!isCurrent()) return;
+            state.summary = null;
+            state.summaryKey = key;
+        } finally {
+            if (state.requestKey === key) state.requestKey = null;
+            if (isCurrent()) state.paint();
+        }
+    }, 100);
+}
+
 export function rememberAmounts(id, rows) {
     const state = scopes.get(id);
     if (!state || !state.amountEnabled) return;
@@ -172,7 +231,7 @@ export function rememberAmounts(id, rows) {
 export function unmount(id) {
     const state = scopes.get(id);
     if (!state) return;
-    state.finish(); state.controller.abort(); cancelAnimationFrame(state.frame); cancelAnimationFrame(state.amountFrame); scopes.delete(id);
+    state.finish(); state.controller.abort(); clearTimeout(state.summaryTimer); cancelAnimationFrame(state.frame); cancelAnimationFrame(state.amountFrame); scopes.delete(id);
 }
 export async function copy(text) {
     if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return; }

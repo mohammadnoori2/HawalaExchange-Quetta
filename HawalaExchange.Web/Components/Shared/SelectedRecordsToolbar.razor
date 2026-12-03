@@ -129,10 +129,16 @@
                 module=imported;
             }
             reference ??= DotNetObjectReference.Create(this);
-            await module.InvokeVoidAsync("mount", ScopeId, reference, selected.ToArray(), visible, ResetKey, EnableAmountSummary ? AmountRows : null, AmountEpoch);
+            var summary = preparedSummary;
+            preparedSummary = null;
+            await module.InvokeVoidAsync("mount", ScopeId, reference, selected.ToArray(), visible, ResetKey,
+                EnableAmountSummary ? AmountRows : null, AmountEpoch,
+                summary is not null && summary.ResetKey == ResetKey && summary.Epoch == AmountEpoch &&
+                    selected.SetEquals(summary.Ids) ? summary.Value : (System.Text.Json.JsonElement?)null);
         }
         catch (JSDisconnectedException) { }
         catch (OperationCanceledException) { }
+        catch (JSException) { }
         catch (InvalidOperationException) { }
         finally { initializing=false; }
     }
@@ -143,6 +149,13 @@
         if(disposed || !EnableAmountSummary || resetKey!=ResetKey || ids is null || ids.Length>200)return [];
         var allowed=ids.Distinct().Where(selected.Contains).ToArray();
         return allowed.Length==0?[]:await Hawalas.GetSelectionAmountsAsync(allowed);
+    }
+
+    [JSInvokable]
+    public async Task<object?> ReadSelectionSummary(string resetKey)
+    {
+        if (disposed || !EnableAmountSummary || resetKey != ResetKey || selected.Count == 0) return null;
+        return await Hawalas.GetSelectionTotalsAsync(selected.ToArray());
     }
 
     [JSInvokable]
@@ -161,9 +174,13 @@
         if (selected.Count + additions.Length > 10000) { error = "حداکثر 10000 ردیف قابل انتخاب است."; return; }
         selected.UnionWith(additions);
     }
-    public async Task SetSelectionAsync(IEnumerable<long> ids)
+    private sealed record PreparedSelectionSummary(string ResetKey, string Epoch, long[] Ids, System.Text.Json.JsonElement Value);
+    private PreparedSelectionSummary? preparedSummary;
+
+    public async Task SetSelectionAsync(IEnumerable<long> ids, System.Text.Json.JsonElement? summary = null)
     {
         selected.Clear(); AddSelection(ids); seen.UnionWith(selected);
+        preparedSummary = summary.HasValue ? new(ResetKey, AmountEpoch, selected.ToArray(), summary.Value) : null;
         await SelectionChanged.InvokeAsync(selected.ToArray());
         StateHasChanged();
     }

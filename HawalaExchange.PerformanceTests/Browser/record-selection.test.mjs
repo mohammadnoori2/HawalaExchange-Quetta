@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { paintAmountStatus } from '../../HawalaExchange.Web/wwwroot/js/selection-amounts.js';
 import assert from 'node:assert/strict';
 
 class Surface {
@@ -82,9 +83,11 @@ test('shift range and ctrl toggle preserve independent selections', async () => 
     assert.equal(cells[3].querySelector().checked, true);
 });
 test('selection messages are chunked below the SignalR inbound limit', async () => {
-    setup(Array.from({ length: 550 }, (_, index) => index + 1));
-    click(0); await settle(); click(549, { shiftKey: true }); await settle();
-    assert.ok(calls.every(x => x[1].length <= 200 && x[2].length <= 200));
+    setup(Array.from({ length: 1435 }, (_, index) => Number.MAX_SAFE_INTEGER - index));
+    click(0); await settle(); click(1434, { shiftKey: true }); await settle();
+    assert.equal(calls.length, 4);
+    assert.equal(calls.flatMap(x => x[1]).length, 1435);
+    assert.ok(calls.every(x => Buffer.byteLength(JSON.stringify(x)) < 32000));
 });
 test('whatsapp and telegram URLs encode user text and do not auto-send', () => {
     const opened = [];
@@ -106,4 +109,104 @@ test('header selects only this page, shows partial state, and preserves other pa
     assert.deepEqual(calls[1][2], [99, 1, 2, 3].filter(x => x !== 99));
     mount('test', { invokeMethodAsync: async (...args) => calls.push(args) }, [99], [99], 'version');
     assert.equal(header.checked, true);
+});
+
+test('large and cross-page selections request totals once, while small cached selections stay local', async () => {
+    const ids = Array.from({ length: 51 }, (_, i) => i + 1);
+    setup(ids);
+    const server = { invokeMethodAsync: async (...args) => {
+        calls.push(args);
+        return { count: 51 };
+    } };
+    const rows = ids.map(id => ({ id, original: '100', currency: 'AFN' }));
+    mount('test', server, [1, 2], ids, 'version', rows);
+    await settle();
+    assert.equal(calls.length, 0);
+
+    mount('test', server, ids, ids, 'version', rows);
+    mount('test', server, ids, ids, 'version', rows);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    assert.deepEqual(calls, [['ReadSelectionSummary', 'version']]);
+
+    mount('test', server, [1, 51], [51], 'version', rows);
+    await new Promise(resolve => setTimeout(resolve, 350));
+    assert.deepEqual(calls, [['ReadSelectionSummary', 'version'], ['ReadSelectionSummary', 'version']]);
+});
+
+test('server totals render when SQL omits empty conversion groups', () => {
+    const originalDocument = globalThis.document;
+    const element = () => ({
+        children: [],
+        append(child) { this.children.push(child); },
+        replaceChildren(...children) { this.children = children; },
+        classList: { add() {} },
+        dataset: {}
+    });
+    const target = element();
+    globalThis.document = {
+        getElementById: () => target,
+        createDocumentFragment: element,
+        createElement: element
+    };
+    try {
+        const ids = new Set(Array.from({ length: 1435 }, (_, i) => i + 1));
+        paintAmountStatus('test', ids, new Map(), false, {
+            count: 1435, missing: 0,
+            originals: [{ currency: 'AFN', amount: '51489030.20000000', cancelled: false }],
+            effectiveTotals: [{ currency: 'AFN', amount: '51489030.20000000' }]
+        });
+        const labels = target.children[0].children.flatMap(line => line.children.map(x => x.textContent));
+        assert.ok(labels.includes('1,435 حواله'));
+        assert.ok(labels.includes('51,489,030 AFN'));
+        assert.ok(labels.includes('مجموع نهایی مبالغ:'));
+    } finally {
+        globalThis.document = originalDocument;
+    }
+});
+
+test('bottom scrollbar follows table scroll and hides when native scrollbar is in view', async () => {
+    const { attach, detach } = await import('../../HawalaExchange.Web/wwwroot/js/table-bottom-scrollbar.js');
+    const priorDocument = globalThis.document;
+    const priorStyle = globalThis.getComputedStyle;
+    const priorObserver = globalThis.ResizeObserver;
+    const priorFrame = globalThis.requestAnimationFrame;
+    let bottom = 1800;
+    let refresh;
+    globalThis.ResizeObserver = class {
+        constructor(callback) { refresh = callback; }
+        observe() {}
+        disconnect() {}
+    };
+    globalThis.requestAnimationFrame = callback => { queueMicrotask(callback); return 1; };
+    globalThis.getComputedStyle = () => ({ direction: 'rtl' });
+    const viewport = new Surface();
+    Object.assign(viewport, {
+        clientWidth: 500, scrollWidth: 900, scrollLeft: -100,
+        getBoundingClientRect: () => ({ top: 10, bottom, left: 20, right: 520 })
+    });
+    const bar = new Surface();
+    Object.assign(bar, { style: {}, firstElementChild: { style: {} }, scrollLeft: 0 });
+    globalThis.document = {
+        documentElement: { clientHeight: 800, clientWidth: 1000 },
+        getElementById: () => ({ parentElement: viewport })
+    };
+    try {
+        assert.equal(attach(bar, 'test'), true);
+        assert.equal(bar.hidden, false);
+        assert.equal(bar.scrollLeft, -100);
+        assert.equal(bar.firstElementChild.style.width, '900px');
+        bar.scrollLeft = -280;
+        bar.fire('scroll');
+        assert.equal(viewport.scrollLeft, -280);
+        bottom = 760;
+        refresh();
+        await settle();
+        assert.equal(bar.hidden, true);
+    } finally {
+        detach(bar);
+        globalThis.document = priorDocument;
+        globalThis.getComputedStyle = priorStyle;
+        globalThis.ResizeObserver = priorObserver;
+        globalThis.requestAnimationFrame = priorFrame;
+    }
 });

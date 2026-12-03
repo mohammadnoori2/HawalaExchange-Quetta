@@ -61,12 +61,18 @@ export function summarize(ids, cache) {
         grand.set(row.currency, (grand.get(row.currency) || 0n) + row.native + row.converted);
     return { effectiveTotals: [...effectiveTotals].map(([currency, amount]) => ({currency, amount})), independentConversions: [...independentConversions.values()], independentIncomplete, count: ids.size, missing, pending, incomplete, withoutAgreement, unconverted: [...unconverted].map(([currency, amount]) => ({ currency, amount })), originals: [...originals.values()], conversions: [...conversions.values()], agreements: [...agreements.values()], grand: [...grand].map(([currency, amount]) => ({ currency, amount })) };
 }
-export function paintAmountStatus(scopeId, ids, cache, unavailable = false) {
+export function paintAmountStatus(scopeId, ids, cache, unavailable = false, server = null, waiting = false) {
     const target = document.getElementById(`${scopeId}-amount-status`);
     if (!target) return;
     target.hidden = ids.size === 0;
     if (!ids.size) { target.replaceChildren(); return; }
-    const result = summarize(ids, cache), content = document.createDocumentFragment();
+    const result = server ? {
+        ...server,
+        ...Object.fromEntries(['originals', 'conversions', 'independentConversions', 'agreements', 'grand', 'effectiveTotals', 'unconverted']
+            .map(key => [key, (server[key] ?? []).map(row => Object.fromEntries(Object.entries(row)
+                .map(([field, value]) => [field, ['amount', 'source', 'target', 'native', 'converted'].includes(field) ? decimalUnits(value) : value])))]))
+    } : waiting ? { count: ids.size, missing: ids.size } : summarize(ids, cache);
+    const content = document.createDocumentFragment();
     const line = (title, values, strong = false, highlight = false) => {
         const element = document.createElement('div'); element.className = highlight ? 'record-amount-status-line record-amount-status-total' : 'record-amount-status-line';
         const label = document.createElement(strong ? 'strong' : 'span'); label.textContent = title; element.append(label);

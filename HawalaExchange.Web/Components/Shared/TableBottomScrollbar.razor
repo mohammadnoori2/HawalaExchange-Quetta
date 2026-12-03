@@ -1,0 +1,49 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div @ref="bar" class="hawala-bottom-scrollbar" hidden tabindex="0"
+     role="region" aria-label="اسکرول افقی جدول حواله‌ها">
+    <div aria-hidden="true"></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string TableId { get; set; } = "";
+    private ElementReference bar;
+    private IJSObjectReference? module;
+    private bool attached, attaching, disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed || attached || attaching) return;
+        attaching = true;
+        try
+        {
+            var current = module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/table-bottom-scrollbar.js");
+            if (disposed)
+            {
+                await current.DisposeAsync();
+                return;
+            }
+            attached = await current.InvokeAsync<bool>("attach", bar, TableId);
+        }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+        catch (JSException) { }
+        finally { attaching = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (module is null) return;
+        try
+        {
+            await module.InvokeVoidAsync("detach", bar);
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+        catch (JSException) { }
+    }
+}

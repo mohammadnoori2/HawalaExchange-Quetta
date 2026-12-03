@@ -1,0 +1,66 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div @ref="sentinel" class="w-100" style="height:1px" aria-hidden="true"></div>
+<button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Loading" @onclick="LoadMore">
+    @(Loading ? "در حال بارگذاری…" : "بارگذاری حواله‌های بیشتر")
+</button>
+
+@code {
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public bool AutoLoad { get; set; } = true;
+    [Parameter] public EventCallback LoadMore { get; set; }
+
+    private ElementReference sentinel;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<HawalaScrollLoader>? reference;
+    private bool disposed;
+    private bool? observing;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var enabled = AutoLoad && !Loading;
+        if (disposed || observing == enabled) return;
+        try
+        {
+            if (module is null)
+            {
+                var imported = await JS.InvokeAsync<IJSObjectReference>("import", "./js/hawala-scroll-loader.js");
+                if (disposed)
+                {
+                    await imported.DisposeAsync();
+                    return;
+                }
+                module = imported;
+            }
+            reference ??= DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("observe", sentinel, reference, enabled);
+            observing = enabled;
+        }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    [JSInvokable]
+    public Task LoadVisiblePage() => disposed || Loading || !AutoLoad ? Task.CompletedTask : LoadMore.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        try
+        {
+            if (module is not null)
+            {
+                await module.InvokeVoidAsync("disconnect", sentinel);
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+        catch (JSException) { }
+        finally { reference?.Dispose(); }
+    }
+}

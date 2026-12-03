@@ -110,7 +110,8 @@
     <div class="modern-card p-3 my-3">
         <h6>مجموع کمیشن‌های ثبت‌شده در حواله‌ها</h6>
         <small class="text-muted">تمام نتایج فیلتر فعلی، به تفکیک ارز؛ کمیشن‌های دوره‌ای در این مجموع شامل نیستند.</small>
-        @if (directCommissionTotals.Count == 0) { <div class="text-muted mt-1">کمیشنی روی حواله‌ها ثبت نشده است.</div> }
+        @if (commissionTotalsLoading) { <div class="text-muted mt-1">در حال محاسبهٔ کمیشن‌ها…</div> }
+        else if (directCommissionTotals.Count == 0 && !commissionTotalsFailed) { <div class="text-muted mt-1">کمیشنی روی حواله‌ها ثبت نشده است.</div> }
         @foreach (var total in directCommissionTotals)
         {
             <div class="d-flex gap-3 flex-wrap mt-2"><strong>@total.Currency</strong>
@@ -131,7 +132,19 @@
         <GlobalDataGrid id="@recordSelectionScope" class="table table-sm align-middle mb-0">
             <thead>
                 <tr>
-                    <RecordSelectionHeader />
+                    @if (pageSize == 0)
+                    {
+                        <th class="text-center" data-sortable="false">
+                            <input type="checkbox" checked="@allFilteredHawalasSelected"
+                                   disabled="@(isLoading || settlementSelectionLoading || totalCount == 0)"
+                                   aria-label="انتخاب همه نتایج فیلتر" title="انتخاب همه نتایج فیلتر"
+                                   @onchange="ToggleAllFilteredHawalasAsync" />
+                        </th>
+                    }
+                    else
+                    {
+                        <RecordSelectionHeader />
+                    }
                     <th>نمبر مسلسل</th>
                     <th>فرستنده</th>
                     <th>گیرنده</th>
@@ -158,7 +171,7 @@
                 {
                     @foreach (var hawala in hawalas)
                     {
-                        <tr class="@(hawala.Status == "Cancel" ? "hawala-cancelled" : hawala.HasIndependentExchange ? "table-info" : GetSettlementRowClass(hawala))">
+                        <tr @key="hawala.Id" class="@(hawala.Status == "Cancel" ? "hawala-cancelled" : hawala.HasIndependentExchange ? "table-info" : GetSettlementRowClass(hawala))">
                             <RecordSelectionCell RecordId="@hawala.Id" />
                             <td class="fw-bold">@hawala.Number@if(hawala.HasIndependentExchange){<span class="badge bg-info text-dark d-block">تبدیل اسعار انجام شده</span>}</td>
                             <td>@(hawala.SenderName ?? "—")</td>
@@ -245,12 +258,23 @@
         </GlobalDataGrid>
     </div>
 
+    <TableBottomScrollbar TableId="@recordSelectionScope" />
     <RecordAmountStatus ScopeId="@recordSelectionScope" />
+    @if (pageSize == 0 && !isLoading && scrollPage < totalPages)
+    {
+        <div class="text-center py-2">
+            <HawalaScrollLoader @key="(panelLoadVersion, scrollPage)" Loading="loadingMoreHawalas"
+                                AutoLoad="@(!scrollLoadFailed)" LoadMore="LoadMoreHawalasAsync" />
+        </div>
+    }
     <footer class="panel-pagination">
         <span class="small text-muted">نمایش @hawalas.Count از @totalCount حواله</span>
-        <CompactPagination CurrentPage="currentPage"
-                           TotalPages="totalPages"
-                           PageChanged="GoToPageAsync" />
+        @if (pageSize != 0)
+        {
+            <CompactPagination CurrentPage="currentPage"
+                               TotalPages="totalPages"
+                               PageChanged="GoToPageAsync" />
+        }
         <PageSizeSelector @bind-Value="pageSize"
                           @bind-CurrentPage="currentPage"
                           Changed="() => LoadHawalasAsync(preserveAmountCache: true)"
@@ -521,6 +545,8 @@
 
     private string ReceiptPrintId => $"correspondentHawalaReceipt-{CorrespondentId}-{HawalaType}";
     private List<HawalaDirectCommissionTotalDto> directCommissionTotals = [];
+    private bool commissionTotalsLoading;
+    private bool commissionTotalsFailed;
     public Task RefreshDataAsync() => LoadHawalasAsync();
 
     protected override async Task OnParametersSetAsync()
@@ -537,38 +563,108 @@
 
     private async Task LoadHawalasAsync(CancellationToken cancellationToken = default, bool preserveAmountCache = false)
     {
+        allFilteredHawalasSelected = false;
+        scrollLoadCts?.Cancel();
+        loadingMoreHawalas = false;
+        scrollLoadFailed = false;
+        scrollPage = 1;
+        scrollFilter = null;
+        settlementSelectionCts?.Cancel();
         if(!preserveAmountCache){amountEpoch++;browserAmountRows=[];}
         var loadVersion = ++panelLoadVersion;
         try
         {
             isLoading = true;
             errors.Clear();
+            commissionTotalsLoading = true;
+            commissionTotalsFailed = false;
+            directCommissionTotals = [];
+            var filter = pageSize == 0 ? BuildFilter(1, ScrollPageSize) : BuildFilter(currentPage, pageSize);
+            filter.IncludeBrowserAmounts = true;
             var result = await HawalaService.GetHawalasAsync(
-                BuildFilter(currentPage, pageSize, true), cancellationToken);
+                filter, cancellationToken);
             if (loadVersion != panelLoadVersion)
                 return;
 
             hawalas = result.Items.ToList();
             browserAmountRows = result.AmountRows;
-            directCommissionTotals = result.DirectCommissionTotals;
             foreach (var selected in hawalas.Where(x => selectedSettlementIds.Contains(x.Id)))
             {
                 selectedSettlementHawalas[selected.Id] = selected;
             }
             totalCount = result.TotalCount;
             totalPages = Math.Max(1, result.TotalPages);
+            if (pageSize == 0) scrollFilter = filter;
+            isLoading = false;
+            StateHasChanged();
+            if (totalCount > 0)
+            {
+                var totals = await HawalaService.GetDirectCommissionTotalsAsync(filter, cancellationToken);
+                if (loadVersion == panelLoadVersion) directCommissionTotals = totals;
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
-            errors.Add($"بارگذاری حواله‌ها انجام نشد: {ex.Message}");
+            if (loadVersion == panelLoadVersion)
+            {
+                commissionTotalsFailed = true;
+                errors.Add(isLoading ? $"بارگذاری حواله‌ها انجام نشد: {ex.Message}" : "محاسبهٔ مجموع کمیشن‌ها انجام نشد.");
+            }
         }
         finally
         {
             if (loadVersion == panelLoadVersion)
+            {
                 isLoading = false;
+                commissionTotalsLoading = false;
+            }
+        }
+    }
+
+    private const int ScrollPageSize = 50;
+    private int scrollPage = 1;
+    private bool loadingMoreHawalas, scrollLoadFailed;
+    private HawalaFilterDto? scrollFilter;
+    private CancellationTokenSource? scrollLoadCts;
+
+    private async Task LoadMoreHawalasAsync()
+    {
+        if (pageSize != 0 || isLoading || loadingMoreHawalas || scrollPage >= totalPages || scrollFilter is null) return;
+        var version = panelLoadVersion;
+        var filter = scrollFilter;
+        filter.PageNumber = scrollPage + 1;
+        using var source = new CancellationTokenSource();
+        scrollLoadCts = source;
+        loadingMoreHawalas = true;
+        try
+        {
+            var result = await HawalaService.GetHawalasAsync(filter, source.Token);
+            if (source.IsCancellationRequested || version != panelLoadVersion) return;
+            var loaded = hawalas.Select(row => row.Id).ToHashSet();
+            hawalas.AddRange(result.Items.Where(row => loaded.Add(row.Id)));
+            browserAmountRows = result.AmountRows;
+            scrollPage = filter.PageNumber;
+            totalPages = Math.Max(1, result.TotalPages);
+            totalCount = result.TotalCount;
+            scrollLoadFailed = false;
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (version != panelLoadVersion) return;
+            scrollLoadFailed = true;
+            errors.Add("بارگذاری حواله‌های بیشتر انجام نشد؛ دوباره تلاش کنید.");
+        }
+        finally
+        {
+            if (ReferenceEquals(scrollLoadCts, source))
+            {
+                scrollLoadCts = null;
+                loadingMoreHawalas = false;
+            }
         }
     }
 
@@ -934,9 +1030,11 @@
     }
 
     private List<HawalaBrowserAmountRow> browserAmountRows = [];
+    private CancellationTokenSource? settlementSelectionCts;
     private long amountEpoch;
     private async Task OnFilterChangedAsync()
     {
+        settlementSelectionCts?.Cancel();
         CancelPendingFilterChange();
         using var source = new CancellationTokenSource();
         var token = source.Token;
@@ -957,10 +1055,47 @@
 
     private void HandleRecordSelection(IReadOnlyList<long> ids)
     {
+        allFilteredHawalasSelected = false;
         allMatchingSettlementSelected = false;
         selectedSettlementIds.Clear(); selectedSettlementIds.UnionWith(ids);
         foreach (var id in selectedSettlementHawalas.Keys.Where(id => !selectedSettlementIds.Contains(id)).ToArray()) selectedSettlementHawalas.Remove(id);
         foreach (var row in hawalas.Where(x => selectedSettlementIds.Contains(x.Id))) selectedSettlementHawalas[row.Id] = row;
+    }
+
+    private bool allFilteredHawalasSelected;
+
+    private async Task ToggleAllFilteredHawalasAsync()
+    {
+        if (recordToolbar is null || settlementSelectionLoading || isLoading) return;
+        using var source = new CancellationTokenSource();
+        settlementSelectionCts = source;
+        var version = panelLoadVersion;
+        settlementSelectionLoading = true;
+        try
+        {
+            var clear = allFilteredHawalasSelected;
+            var ids = clear ? [] : await HawalaService.GetFilteredHawalaSelectionIdsAsync(BuildFilter(1, 1), source.Token);
+            if (source.IsCancellationRequested || version != panelLoadVersion) return;
+            var summary = ids.Length > 50 || ids.Except(hawalas.Select(row => row.Id)).Any()
+                ? await HawalaService.GetSelectionTotalsAsync(ids, source.Token)
+                : (System.Text.Json.JsonElement?)null;
+            if (source.IsCancellationRequested || version != panelLoadVersion) return;
+            await recordToolbar.SetSelectionAsync(ids, summary);
+            allFilteredHawalasSelected = !clear && ids.Length > 0;
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (version == panelLoadVersion) errors.Add(ex.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(settlementSelectionCts, source))
+            {
+                settlementSelectionCts = null;
+                settlementSelectionLoading = false;
+            }
+        }
     }
 
     private async Task ToggleAllSettlementSelectionAsync()
@@ -975,17 +1110,16 @@
             return;
         }
 
+        using var selectionSource = new CancellationTokenSource();
+        settlementSelectionCts = selectionSource;
+        var selectionVersion = panelLoadVersion;
         try
         {
             settlementSelectionLoading = true;
             errors.Clear();
-            var selectionFilter = BuildFilter(1, int.MaxValue);
-            selectionFilter.IncludeBrowserAmounts = true;
-            var result = await HawalaService.GetHawalasAsync(selectionFilter);
-            if(recordToolbar is not null)await recordToolbar.SeedAmountsAsync(result.AmountRows);
-            var eligible = result.Items
-                .Where(x => x.SettlementState == "Pending")
-                .ToList();
+            var eligible = await HawalaService.GetPendingSettlementSelectionAsync(BuildFilter(1, 1),
+                cancellationToken: selectionSource.Token);
+            if (selectionSource.IsCancellationRequested || selectionVersion != panelLoadVersion) return;
 
             if (eligible.Count == 0)
             {
@@ -1004,6 +1138,7 @@
             if (recordToolbar != null) await recordToolbar.SetSelectionAsync(selectedSettlementIds.ToArray());
             allMatchingSettlementSelected = true;
         }
+        catch (OperationCanceledException) when (selectionSource.IsCancellationRequested) { }
         catch (Exception ex)
         {
             errors.Add($"انتخاب همه حواله‌ها انجام نشد: {ex.Message}");
@@ -1011,10 +1146,11 @@
         finally
         {
             settlementSelectionLoading = false;
+            if (ReferenceEquals(settlementSelectionCts, selectionSource)) settlementSelectionCts = null;
         }
     }
 
-    private HawalaFilterDto BuildFilter(int pageNumber, int requestedPageSize, bool includeDirectCommissionTotals = false)
+    private HawalaFilterDto BuildFilter(int pageNumber, int requestedPageSize)
     {
         decimal? amount = null;
         long number = 0;
@@ -1030,7 +1166,6 @@
                 PreferExactIdentifiers = true,
                 Identifier = identifierSearch,
                 Extra = extraFilters.Copy(),
-                  IncludeDirectCommissionTotals = includeDirectCommissionTotals,
             CorrespondentId = CorrespondentId,
             HawalaType = HawalaType,
             Status = string.IsNullOrWhiteSpace(statusFilter) ? null : statusFilter,
@@ -1047,13 +1182,16 @@
     private async Task OpenSettlement()
     {
         if (settlementSelectionLoading || selectedSettlementIds.Count == 0) return;
+        using var selectionSource = new CancellationTokenSource();
+        settlementSelectionCts = selectionSource;
+        var selectionVersion = panelLoadVersion;
         settlementSelectionLoading = true;
         try
         {
             // Re-read selection across pages, independently of the current search/filter.
-            var result = await HawalaService.GetHawalasAsync(new HawalaFilterDto
-            { CorrespondentId = CorrespondentId, HawalaType = HawalaType, PageNumber = 1, PageSize = int.MaxValue });
-            var eligible = result.Items.Where(x => selectedSettlementIds.Contains(x.Id) && x.SettlementState == "Pending" && x.Status != "Cancel").ToList();
+            var eligible = await HawalaService.GetPendingSettlementSelectionAsync(new HawalaFilterDto
+            { CorrespondentId = CorrespondentId, HawalaType = HawalaType }, selectedSettlementIds.ToArray(), selectionSource.Token);
+            if (selectionSource.IsCancellationRequested || selectionVersion != panelLoadVersion) return;
             var skipped = selectedSettlementIds.Count - eligible.Count;
             if (eligible.Count == 0) { errors.Add("هیچ‌کدام از حواله‌های انتخاب‌شده قابل تبدیل نیستند."); return; }
             selectedSettlementHawalas.Clear();
@@ -1061,8 +1199,13 @@
             settlementSelectionNotice = $"{eligible.Count} حواله قابل تبدیل؛ {skipped} حواله حذف‌شده، لغوشده یا غیرقابل تبدیل کنار گذاشته شد. انتخاب‌های کاپی و خروجی تغییر نکرده‌اند.";
             showSettlementModal = true;
         }
+        catch (OperationCanceledException) when (selectionSource.IsCancellationRequested) { }
         catch (Exception ex) { errors.Add($"بررسی حواله‌های انتخاب‌شده انجام نشد: {ex.Message}"); }
-        finally { settlementSelectionLoading = false; }
+        finally
+        {
+            settlementSelectionLoading = false;
+            if (ReferenceEquals(settlementSelectionCts, selectionSource)) settlementSelectionCts = null;
+        }
     }
 
     private void OpenRateEdit(HawalaDto hawala, HawalaSettlementRateInfoDto rateInfo)
@@ -1144,6 +1287,9 @@
 
     public void Dispose()
     {
+        ++panelLoadVersion;
+        scrollLoadCts?.Cancel();
+        settlementSelectionCts?.Cancel();
         CancelPendingFilterChange();
     }
 

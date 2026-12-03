@@ -147,6 +147,22 @@ public class CapitalInvestmentService : ICapitalInvestmentService
                 throw new InvalidOperationException("ثبت سرمایه یافت نشد.");
             if (capitalInvestment.IsWithdrawal)
                 throw new InvalidOperationException("برداشت مالک قابل ویرایش نیست؛ آن را لغو و برداشت جدید ثبت کنید.");
+            if (dto.CurrencyId == capitalInvestment.CurrencyId && dto.Amount == capitalInvestment.Amount &&
+                dto.ProfitCurrencyId == capitalInvestment.ProfitCurrencyId && dto.ProfitCurrencyAmount == capitalInvestment.ProfitCurrencyAmount &&
+                dto.ReceivingAccountId == capitalInvestment.ReceivingAccountId && dto.CapitalAccountId == capitalInvestment.CapitalAccountId &&
+                dto.InvestmentDate == capitalInvestment.InvestmentDate)
+            {
+                var description = string.IsNullOrWhiteSpace(dto.Description) ? "ثبت سرمایه مالک" : dto.Description.Trim();
+                if (capitalInvestment.Description != description)
+                {
+                    capitalInvestment.Description = description;
+                    capitalInvestment.ModifiedAt = DateTime.UtcNow;
+                    capitalInvestment.ModifiedBy = GetCurrentUserId();
+                    await _context.SaveChangesAsync();
+                }
+                await dbTransaction.CommitAsync();
+                return;
+            }
             var oldAccountId = capitalInvestment.ReceivingAccountId;
             var oldCurrencyId = capitalInvestment.CurrencyId;
 

@@ -37,6 +37,10 @@ public static class PermissionOperationMap
         Actions["GetDashboardRatesAsync"]="View";
         Actions["GetAmountSummaryAsync"]="View";
         Actions["GetSelectionAmountsAsync"]="View";
+        Actions["GetSelectionTotalsAsync"]="View";
+        Actions["GetFilteredHawalaSelectionIdsAsync"]="View";
+        Actions["GetDirectCommissionTotalsAsync"]="View";
+        Actions["GetPendingSettlementSelectionAsync"]="View";
         Actions["GetDeletionPreviewAsync"]="Delete";
         Actions["ConfirmQueuedAsync"]="Create";
         Actions["GetCancellationPreviewAsync"]="Delete";

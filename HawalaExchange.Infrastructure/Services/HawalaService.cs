@@ -494,53 +494,70 @@
                 return (Scope(BuildHawalaListQuery(filter)), null);
             }
 
+            public async Task<List<HawalaDirectCommissionTotalDto>> GetDirectCommissionTotalsAsync(
+                HawalaFilterDto filter, CancellationToken cancellationToken = default)
+            {
+                var (query, _) = await ResolveHawalaSearchAsync(filter, cancellationToken);
+                return await ReadDirectCommissionTotalsAsync(query, cancellationToken);
+            }
+
+            private static async Task<List<HawalaDirectCommissionTotalDto>> ReadDirectCommissionTotalsAsync(
+                IQueryable<Hawala> query, CancellationToken cancellationToken)
+            {
+                var fees = query.Where(h => h.Status != "Cancel" || h.CancellationAccountingMode != null);
+                var received = fees.Where(h => h.CommissionAmount > 0).Select(h => new
+                {
+                    CurrencyId = h.CommissionCurrencyId ?? h.FromCurrencyId,
+                    Currency = h.CommissionCurrencyId.HasValue ? h.CommissionCurrency!.Code : h.FromCurrency!.Code,
+                    Received = h.CommissionAmount ?? 0m, Paid = 0m
+                });
+                var paid = fees.Where(h => h.AgentCommissionAmount > 0).Select(h => new
+                {
+                    CurrencyId = h.AgentCommissionCurrencyId ?? h.ToCurrencyId,
+                    Currency = h.AgentCommissionCurrencyId.HasValue ? h.AgentCommissionCurrency!.Code : h.ToCurrency!.Code,
+                    Received = 0m, Paid = h.AgentCommissionAmount ?? 0m
+                });
+                return await received.Concat(paid).GroupBy(x => new { x.CurrencyId, x.Currency })
+                    .Select(g => new HawalaDirectCommissionTotalDto { CurrencyId = g.Key.CurrencyId, Currency = g.Key.Currency,
+                        Received = g.Sum(x => x.Received), Paid = g.Sum(x => x.Paid) }).ToListAsync(cancellationToken);
+            }
+
             public async Task<HawalaListResultDto> GetHawalasAsync(
                 HawalaFilterDto filter,
                 CancellationToken cancellationToken = default)
             {
-                var search = await ResolveHawalaSearchAsync(filter, cancellationToken);
-                var query = search.Query;
-                var totalCount = search.Count ?? await query.CountAsync(cancellationToken);
-                var totalFromAmount = filter.IncludeTotalAmount && totalCount > 0
-                    ? await query.SumAsync(h => h.FromAmount, cancellationToken)
-                    : 0;
-                var pageNumber = Math.Max(1, filter.PageNumber);
-                var directCommissionTotals = new List<HawalaDirectCommissionTotalDto>();
-                if (filter.IncludeDirectCommissionTotals && totalCount > 0)
+                List<long> pageIds;
+                int totalCount;
+                decimal totalFromAmount;
+                List<HawalaDirectCommissionTotalDto> directCommissionTotals = [];
+                if (_context.Database.IsSqlServer())
                 {
-                    var fees = query.Where(h => h.Status != "Cancel" || h.CancellationAccountingMode != null);
-                    var received = fees.Where(h => h.CommissionAmount > 0).Select(h => new
-                    {
-                        CurrencyId = h.CommissionCurrencyId ?? h.FromCurrencyId,
-                        Currency = h.CommissionCurrencyId.HasValue ? h.CommissionCurrency!.Code : h.FromCurrency!.Code,
-                        Received = h.CommissionAmount ?? 0m, Paid = 0m
-                    });
-                    var paid = fees.Where(h => h.AgentCommissionAmount > 0).Select(h => new
-                    {
-                        CurrencyId = h.AgentCommissionCurrencyId ?? h.ToCurrencyId,
-                        Currency = h.AgentCommissionCurrencyId.HasValue ? h.AgentCommissionCurrency!.Code : h.ToCurrency!.Code,
-                        Received = 0m, Paid = h.AgentCommissionAmount ?? 0m
-                    });
-                    directCommissionTotals = await received.Concat(paid).GroupBy(x => new { x.CurrencyId, x.Currency })
-                        .Select(g => new HawalaDirectCommissionTotalDto { CurrencyId = g.Key.CurrencyId, Currency = g.Key.Currency,
-                            Received = g.Sum(x => x.Received), Paid = g.Sum(x => x.Paid) }).ToListAsync(cancellationToken);
+                    var page = await ReadHawalaListPageAsync(filter, cancellationToken);
+                    pageIds = page.PageRows?.Select(x => x.Id).ToList() ?? [];
+                    totalCount = page.TotalCount;
+                    totalFromAmount = page.TotalFromAmount;
+                    if (filter.IncludeDirectCommissionTotals && totalCount > 0)
+                        directCommissionTotals = await GetDirectCommissionTotalsAsync(filter, cancellationToken);
+                }
+                else
+                {
+                    var search = await ResolveHawalaSearchAsync(filter, cancellationToken);
+                    var query = search.Query;
+                    totalCount = search.Count ?? await query.CountAsync(cancellationToken);
+                    totalFromAmount = filter.IncludeTotalAmount && totalCount > 0
+                        ? await query.SumAsync(h => h.FromAmount, cancellationToken) : 0;
+                    if (filter.IncludeDirectCommissionTotals && totalCount > 0)
+                        directCommissionTotals = await ReadDirectCommissionTotalsAsync(query, cancellationToken);
+                    query = filter.SortDirection == "asc"
+                        ? query.OrderBy(GetSortExpression(filter.SortColumn)).ThenBy(h => h.Id)
+                        : query.OrderByDescending(GetSortExpression(filter.SortColumn)).ThenByDescending(h => h.Id);
+                    if (filter.PageSize > 0)
+                        query = query.Skip((Math.Max(1, filter.PageNumber) - 1) * filter.PageSize).Take(filter.PageSize);
+                    pageIds = totalCount == 0 ? [] : await query.Select(h => h.Id).ToListAsync(cancellationToken);
                 }
 
-                query = filter.SortDirection == "asc"
-                    ? query.OrderBy(GetSortExpression(filter.SortColumn)).ThenBy(h => h.Id)
-                    : query.OrderByDescending(GetSortExpression(filter.SortColumn)).ThenByDescending(h => h.Id);
-
-                if (filter.PageSize > 0)
-                {
-                    query = query.Skip((pageNumber - 1) * filter.PageSize)
-                                 .Take(filter.PageSize);
-                }
-
-                // Finish filtering and paging before joining display data and conversion history.
-                // The expensive projection then runs only against the page's indexed primary keys.
-                var pageIds = totalCount == 0 ? [] : await query.Select(h => h.Id).ToListAsync(cancellationToken);
                 var items = pageIds.Count == 0 ? new List<HawalaDto>() : await _context.Hawalas.AsNoTracking()
-                    .Where(h => !h.IsDeleted && pageIds.Contains(h.Id)).Select(GetListProjection()).ToListAsync(cancellationToken);
+                    .Where(h => !h.IsDeleted && pageIds.Contains(h.Id)).Select(GetListProjection(filter.OmitPartyDetails)).ToListAsync(cancellationToken);
                 var positions = pageIds.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
                 await FillIndependentAmountsAsync(items, cancellationToken);
                 items.Sort((left, right) => positions[left.Id].CompareTo(positions[right.Id]));
@@ -587,7 +604,7 @@
                 };
             }
 
-            private Expression<Func<Hawala, HawalaDto>> GetListProjection() => h => new HawalaDto
+            private Expression<Func<Hawala, HawalaDto>> GetListProjection(bool omitPartyDetails) => h => new HawalaDto
             {
                 HasIndependentExchange=_context.MoneyExchangeOperations.Any(x=>x.LinkedHawalaId==h.Id && !x.IsDeleted),
                 CancellationAccountingMode = h.CancellationAccountingMode,
@@ -601,17 +618,17 @@
                 PaymentLocationName = h.PaymentLocation != null ? h.PaymentLocation.Name : null,
                 PaymentLocationAddress = h.PaymentLocation != null ? h.PaymentLocation.Address : null,
                 SenderName = h.SenderName,
-                SenderFatherName = h.SenderFatherName,
-                SenderPhone = h.SenderPhone,
-                SenderTazkiraNumber = h.SenderTazkiraNumber,
-                SenderTazkiraImagePath = h.SenderTazkiraImagePath,
-                SenderAddress = h.SenderAddress,
+                SenderFatherName = omitPartyDetails ? null : h.SenderFatherName,
+                SenderPhone = omitPartyDetails ? null : h.SenderPhone,
+                SenderTazkiraNumber = omitPartyDetails ? null : h.SenderTazkiraNumber,
+                SenderTazkiraImagePath = omitPartyDetails ? null : h.SenderTazkiraImagePath,
+                SenderAddress = omitPartyDetails ? null : h.SenderAddress,
                 ReceiverName = h.ReceiverName,
-                ReceiverFatherName = h.ReceiverFatherName,
-                ReceiverPhone = h.ReceiverPhone,
-                ReceiverTazkiraNumber = h.ReceiverTazkiraNumber,
-                ReceiverTazkiraImagePath = h.ReceiverTazkiraImagePath,
-                ReceiverAddress = h.ReceiverAddress,
+                ReceiverFatherName = omitPartyDetails ? null : h.ReceiverFatherName,
+                ReceiverPhone = omitPartyDetails ? null : h.ReceiverPhone,
+                ReceiverTazkiraNumber = omitPartyDetails ? null : h.ReceiverTazkiraNumber,
+                ReceiverTazkiraImagePath = omitPartyDetails ? null : h.ReceiverTazkiraImagePath,
+                ReceiverAddress = omitPartyDetails ? null : h.ReceiverAddress,
                 FromCurrencyId = h.FromCurrencyId,
                 FromCurrencyCode = h.FromCurrency != null ? h.FromCurrency.Code : string.Empty,
                 FromCurrencyName = h.FromCurrency != null ? h.FromCurrency.Name : string.Empty,
@@ -721,9 +738,8 @@
 
                 try
                 {
-                    await LockRequestedOutgoingNumberAsync(null, dto.FromAccountId);
                     var hawala = await _context.Hawalas
-                        .FirstOrDefaultAsync(x => x.Id == id);
+                        .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
 
                     if (hawala == null)
                         throw new KeyNotFoundException($"حواله با شناسه {id} یافت نشد.");
@@ -734,7 +750,7 @@
                     if (hawala.IsSystemGenerated && hawala.SourceHawalaId.HasValue)
                     {
                         hawala = await _context.Hawalas
-                            .FirstOrDefaultAsync(x => x.Id == hawala.SourceHawalaId.Value)
+                            .FirstOrDefaultAsync(x => x.Id == hawala.SourceHawalaId.Value && !x.IsDeleted)
                             ?? throw new KeyNotFoundException("حواله اصلی مربوط به آپلود گروهی یافت نشد.");
                     }
 
@@ -743,17 +759,23 @@
                     if (dto.Status is not null and not ("Pending" or "Paid"))
                         throw new InvalidOperationException("وضعیت حواله برای ویرایش معتبر نیست.");
 
+                    // Metadata is not a financial correction. In particular, do not detach
+                    // settlements or reverse posted commissions/bills to edit a name or note.
+                    if (await IsNonFinancialUpdateAsync(hawala, dto))
+                    {
+                        var oldSenderPath = hawala.SenderTazkiraImagePath;
+                        var oldReceiverPath = hawala.ReceiverTazkiraImagePath;
+                        await UpdateMetadataAsync(hawala, dto);
+                        await _context.SaveChangesAsync();
+                        await transaction.CommitAsync();
+                        await DeleteReplacedTazkiraImagesAsync(oldSenderPath, oldReceiverPath,
+                            hawala.SenderTazkiraImagePath, hawala.ReceiverTazkiraImagePath);
+                        return _mapper.Map<HawalaDto>(hawala);
+                    }
+
+                    await LockRequestedOutgoingNumberAsync(null, dto.FromAccountId);
                     var isImported = await _context.HawalaImportRows.AnyAsync(x => x.HawalaId == hawala.Id);
                     correctingImport = isImported;
-                    var importOldValue = isImported ? System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        hawala.Number, hawala.HawalaType, hawala.CorrespondentId, hawala.PaymentLocationId,
-                        hawala.FromCurrencyId, hawala.FromAmount, hawala.ToCurrencyId, hawala.ToAmount,
-                        hawala.ExchangeRate, hawala.CommissionAmount, hawala.CommissionCurrencyId,
-                        hawala.AgentCommissionAmount, hawala.AgentCommissionCurrencyId,
-                        hawala.SenderName, hawala.ReceiverName, hawala.ReferenceNumber, hawala.Notes,
-                        hawala.Status, hawala.PaidFromAccountId, hawala.CreatedAt
-                    }) : null;
                     var importedIds = await _context.Hawalas.Where(x => x.Id == hawala.Id || x.SourceHawalaId == hawala.Id).Select(x => x.Id).ToArrayAsync();
                     if(await _context.MoneyExchangeOperations.AnyAsync(x=>x.LinkedHawalaId.HasValue && importedIds.Contains(x.LinkedHawalaId.Value) && !x.IsDeleted))
                         throw new InvalidOperationException("ابتدا تبدیل مستقل این حواله را حذف کنید، سپس حواله را ویرایش کنید.");
@@ -948,7 +970,7 @@
                         "UPDATE",
                         "Hawalas",
                         hawala.Id,
-                        importOldValue,
+                        null, // The context captures actual field deltas; do not duplicate a full snapshot.
                         $"حواله با شناسه {hawala.Id} ویرایش شد و لیجر آن دوباره ساخته شد",
                         GetCurrentUserId());
 
@@ -1478,7 +1500,13 @@
 
                 foreach (var oldPath in oldPaths)
                 {
-                    if (!currentPaths.Contains(oldPath))
+                    // A dependent hawala can retain separately entered recipient details.
+                    // Replacing one party's image must not delete that still-used file.
+                    var slashPath = "/" + oldPath.TrimStart('/');
+                    var plainPath = oldPath.TrimStart('/');
+                    if (!currentPaths.Contains(oldPath) && !await _context.Hawalas.AsNoTracking().AnyAsync(x =>
+                        x.SenderTazkiraImagePath == plainPath || x.SenderTazkiraImagePath == slashPath ||
+                        x.ReceiverTazkiraImagePath == plainPath || x.ReceiverTazkiraImagePath == slashPath))
                         await _fileService.DeleteFileAsync(oldPath);
                 }
             }

@@ -42,6 +42,23 @@ public class HawalaSearchOptimizationTests(SqlServerPerformanceFixture fixture)
         var first=await service.GetHawalasAsync(filter);filter.PageNumber=2;var second=await service.GetHawalasAsync(filter);
         Assert.NotEqual(Assert.Single(first.Items).Id,Assert.Single(second.Items).Id);
         Assert.Empty(first.AmountRows);
+        var date = exact.CreatedAt.Date;
+        var dated = new HawalaFilterDto
+        {
+            FromDate = date, ToDate = date, CurrencyId = 2,
+            CorrespondentId = fixture.SourceCorrespondent.Id, Status = "Paid",
+            Extra = new() { Receiver = key, MinAmount = 100, MaxAmount = 200 },
+            SortColumn = "FromAmount", SortDirection = "asc", PageSize = 1, IncludeTotalAmount = true
+        };
+        var datedPage = await service.GetHawalasAsync(dated);
+        Assert.Equal(2, datedPage.TotalCount);
+        Assert.Equal(2, datedPage.TotalPages);
+        Assert.Equal(300m, datedPage.TotalFromAmount);
+        Assert.Equal(exact.Id, Assert.Single(datedPage.Items).Id);
+        dated.PageNumber = 2;
+        Assert.Equal(duplicate.Id, Assert.Single((await service.GetHawalasAsync(dated)).Items).Id);
+        dated.FromDate = dated.ToDate = date.AddDays(1);
+        Assert.Empty((await service.GetHawalasAsync(dated)).Items);
         await tx.RollbackAsync();
     }
 }

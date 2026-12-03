@@ -120,7 +120,18 @@ public class PermissionServiceProxy : DispatchProxy, IDisposable
             module=owner.CustomerId.HasValue?"Customers":owner.CorrespondentId.HasValue?"Correspondents":"Accounts";
         }
         if(service=="IHawalaService" && name=="GetCorrespondentRangeAsync")module="CorrespondentReports";
-        if(service=="IHawalaService" && name=="GetHawalasAsync" && args[0] is HawalaFilterDto { Status:"Pending",HawalaType:"HawalaReceive" })module="HawalaExecution";
+        if(service=="IHawalaService" && (name is "GetHawalasAsync" or "GetFilteredHawalaSelectionIdsAsync") &&
+            args[0] is HawalaFilterDto { Status:"Pending",HawalaType:"HawalaReceive" })module="HawalaExecution";
+        if(service=="IHawalaService" && (name is "GetSelectionTotalsAsync" or "GetSelectionAmountsAsync") &&
+            !permissions.Can("Hawalas.View") && permissions.Can("HawalaExecution.View") &&
+            args[0] is long[] selection && selection.Length is > 0 and <= 10000)
+        {
+            var ids = selection.Distinct().ToArray();
+            await using var db = await factory.CreateDbContextAsync();
+            if (await db.Hawalas.CountAsync(h => ids.Contains(h.Id) && !h.IsDeleted &&
+                h.HawalaType == "HawalaReceive" && h.Status == "Pending") == ids.Length)
+                module = "HawalaExecution";
+        }
         if(service=="IHawalaService" && name=="GetHawalaByIdAsync" && !permissions.Can("Hawalas.View") && permissions.Can("HawalaExecution.View"))
         {
             await using var db=await factory.CreateDbContextAsync();

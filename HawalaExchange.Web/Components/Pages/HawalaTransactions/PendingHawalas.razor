@@ -1,4 +1,4 @@
-﻿@page "/hawala-pending"
+@page "/hawala-pending"
 
 @using HawalaExchange.Application.DTOs
 @using HawalaExchange.Application.Interfaces.Services
@@ -140,7 +140,19 @@
                 <GlobalDataGrid id="pending-record-selection" class="table-modern table-striped-modern">
                     <thead>
                         <tr>
-                            <RecordSelectionHeader /><th style="width:50px;">#</th>
+                            @if (pageSize == 0)
+                            {
+                                <th class="text-center" data-sortable="false">
+                                    <input type="checkbox" checked="@allScrollResultsSelected"
+                                           disabled="@(isLoading || selectingScrollResults || loadingScrollPage || totalCount == 0)"
+                                           aria-label="انتخاب همه نتایج فیلتر" @onchange="ToggleScrollSelectionAsync" />
+                                </th>
+                            }
+                            else
+                            {
+                                <RecordSelectionHeader />
+                            }
+                            <th style="width:50px;">#</th>
                             <th>نمبر مسلسل</th>
                             <th>نمبر حواله</th>
                             <th>فرستنده</th>
@@ -240,7 +252,15 @@
             </div>
         </div>
 
+        <TableBottomScrollbar TableId="pending-record-selection" />
         <RecordAmountStatus ScopeId="pending-record-selection" />
+        @if (pageSize == 0 && !isLoading && scrollFilter is not null && scrollPage < totalPages)
+        {
+            <div class="text-center py-2">
+                <HawalaScrollLoader @key="(scrollFilter, scrollPage)" Loading="@(loadingScrollPage || selectingScrollResults)"
+                                    AutoLoad="@(!scrollPageFailed)" LoadMore="LoadScrollPageAsync" />
+            </div>
+        }
         <div class="table-card-footer">
             <div class="table-card-footer-left">
                 <span class="text-muted small">
@@ -250,9 +270,12 @@
             </div>
 
             <div class="table-card-footer-right">
-                <CompactPagination CurrentPage="currentPage"
+                @if (pageSize != 0)
+                {
+                    <CompactPagination CurrentPage="currentPage"
                                    TotalPages="totalPages"
                                    PageChanged="GoToPage" />
+                }
             </div>
             <PageSizeSelector @bind-Value="pageSize"
                               @bind-CurrentPage="currentPage"
@@ -650,7 +673,11 @@
     private BulkHawalaPaymentPreviewDto? bulkPreview;
     private string bulkError = "";
 
-    private void OnPendingSelectionChanged(IReadOnlyList<long> ids) => selectedPendingIds = ids.ToArray();
+    private void OnPendingSelectionChanged(IReadOnlyList<long> ids)
+    {
+        allScrollResultsSelected = false;
+        selectedPendingIds = ids.ToArray();
+    }
 
     private async Task OpenBulkPay()
     {
@@ -834,6 +861,11 @@
 
     private async Task LoadData()
     {
+        scrollWork?.Cancel();
+        scrollFilter = null;
+        scrollPage = 1;
+        scrollPageFailed = false;
+        allScrollResultsSelected = false;
         if (disposed) return;
         try
         {
@@ -874,8 +906,8 @@
                 MaxAmount = filterMaxAmount,
                 FromDate = filterFromDate == DateTime.MinValue ? null : filterFromDate.Date,
                 ToDate = filterToDate == DateTime.MinValue ? null : filterToDate.Date,
-                PageNumber = currentPage,
-                PageSize = pageSize == 0 ? int.MaxValue : pageSize,
+                PageNumber = pageSize == 0 ? 1 : currentPage,
+                PageSize = pageSize == 0 ? 50 : pageSize,
                 SortColumn = "CreatedAt",
                 SortDirection = "desc",
                 IncludeTotalAmount = true
@@ -884,6 +916,7 @@
             var result = await HawalaService.GetHawalasAsync(filter);
 
             hawalas = result.Items.ToList();
+            if (pageSize == 0) scrollFilter = filter;
             browserAmountRows = result.AmountRows;
             amountEpoch++;
             totalCount = result.TotalCount;
@@ -1262,8 +1295,83 @@
                ?? "-";
     }
 
+
+    private HawalaFilterDto? scrollFilter;
+    private CancellationTokenSource? scrollWork;
+    private int scrollPage = 1;
+    private bool loadingScrollPage, scrollPageFailed, selectingScrollResults, allScrollResultsSelected;
+
+    private async Task LoadScrollPageAsync()
+    {
+        if (pageSize != 0 || isLoading || loadingScrollPage || selectingScrollResults ||
+            scrollPage >= totalPages || scrollFilter is not { } filter) return;
+
+        using var source = new CancellationTokenSource();
+        scrollWork = source;
+        loadingScrollPage = true;
+        try
+        {
+            filter.PageNumber = scrollPage + 1;
+            var result = await HawalaService.GetHawalasAsync(filter, source.Token);
+            if (source.IsCancellationRequested || !ReferenceEquals(scrollFilter, filter)) return;
+            var loaded = hawalas.Select(row => row.Id).ToHashSet();
+            hawalas.AddRange(result.Items.Where(row => loaded.Add(row.Id)));
+            browserAmountRows = result.AmountRows;
+            scrollPage = filter.PageNumber;
+            totalPages = result.TotalPages;
+            totalCount = result.TotalCount;
+            scrollPageFailed = false;
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!ReferenceEquals(scrollFilter, filter)) return;
+            scrollPageFailed = true;
+            validationErrors.Add("بارگذاری حواله‌های بیشتر انجام نشد؛ دوباره تلاش کنید.");
+        }
+        finally
+        {
+            scrollWork = null;
+            loadingScrollPage = false;
+        }
+    }
+
+    private async Task ToggleScrollSelectionAsync()
+    {
+        if (pendingSelectionToolbar is not { } toolbar || selectingScrollResults || loadingScrollPage ||
+            scrollFilter is not { } filter) return;
+
+        using var source = new CancellationTokenSource();
+        scrollWork = source;
+        selectingScrollResults = true;
+        try
+        {
+            var ids = allScrollResultsSelected ? [] :
+                await HawalaService.GetFilteredHawalaSelectionIdsAsync(filter, source.Token);
+            if (source.IsCancellationRequested || !ReferenceEquals(scrollFilter, filter)) return;
+            var summary = ids.Length > 50 || ids.Except(hawalas.Select(row => row.Id)).Any()
+                ? await HawalaService.GetSelectionTotalsAsync(ids, source.Token)
+                : (System.Text.Json.JsonElement?)null;
+            if (source.IsCancellationRequested || !ReferenceEquals(scrollFilter, filter)) return;
+            await toolbar.SetSelectionAsync(ids, summary);
+            allScrollResultsSelected = ids.Length > 0;
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(scrollFilter, filter)) validationErrors.Add(ex.Message);
+        }
+        finally
+        {
+            scrollWork = null;
+            selectingScrollResults = false;
+        }
+    }
+
     public void Dispose()
     {
+        scrollWork?.Cancel();
+        scrollFilter = null;
         disposed = true;
         filterChangeCts?.Cancel();
         filterChangeCts?.Dispose();

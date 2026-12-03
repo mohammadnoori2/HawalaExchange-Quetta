@@ -106,6 +106,19 @@ namespace HawalaExchange.Application.Services
                 if (transfer == null)
                     throw new KeyNotFoundException($"انتقال با شناسه {id} یافت نشد.");
 
+                if (updateDto.FromAccountId == transfer.FromAccountId && updateDto.ToAccountId == transfer.ToAccountId &&
+                    updateDto.CurrencyId == transfer.CurrencyId && updateDto.Amount == transfer.Amount &&
+                    updateDto.ProfitCurrencyId == transfer.ProfitCurrencyId && updateDto.ProfitCurrencyAmount == transfer.ProfitCurrencyAmount &&
+                    updateDto.TransferMethod == transfer.TransferMethod)
+                {
+                    transfer.ReferenceNumber = string.IsNullOrWhiteSpace(updateDto.ReferenceNumber)
+                        ? transfer.ReferenceNumber : updateDto.ReferenceNumber.Trim();
+                    transfer.Remarks = updateDto.Remarks;
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                    return await GetTransferByIdAsync(id) ?? throw new InvalidOperationException("انتقال یافت نشد.");
+                }
+
                 var ledgerEntries = await _context.LedgerEntries
                     .Where(x => x.TransferId == id)
                     .ToListAsync();

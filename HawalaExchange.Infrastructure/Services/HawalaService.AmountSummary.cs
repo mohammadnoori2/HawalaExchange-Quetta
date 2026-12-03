@@ -105,6 +105,26 @@ public partial class HawalaService
                 TargetCurrency=v.TargetCurrencyId??h.Correspondent!.SettlementCurrencyId,
                 Converted=v.TargetAmount,HasConversion=link.HasValue};
     }
+    public async Task<System.Text.Json.JsonElement> GetSelectionTotalsAsync(long[] ids, CancellationToken cancellationToken = default)
+    {
+        ids = ids.Distinct().ToArray();
+        if (ids.Length > 10000 || ids.Any(id => id <= 0))
+            throw new InvalidOperationException("انتخاب حواله‌ها معتبر نیست.");
+
+        if (!_context.Database.IsSqlServer())
+            return System.Text.Json.JsonSerializer.SerializeToElement(
+                HawalaSelectionTotals.Calculate(ids.Length, await GetSelectionAmountsAsync(ids, cancellationToken)),
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        var tenantId = _context.CurrentTenantId;
+        var idsJson = System.Text.Json.JsonSerializer.Serialize(ids);
+        var result = await _context.Database.SqlQuery<string>(
+            $"EXEC dbo.usp_HawalaSelectionTotals @TenantId={tenantId}, @Ids={idsJson}")
+            .ToListAsync(cancellationToken);
+        using var json = System.Text.Json.JsonDocument.Parse(result.Single());
+        return json.RootElement.Clone();
+    }
+
     public async Task<List<HawalaBrowserAmountRow>> GetSelectionAmountsAsync(long[] ids,CancellationToken cancellationToken=default)
     {
         ids=(ids??[]).Distinct().ToArray();

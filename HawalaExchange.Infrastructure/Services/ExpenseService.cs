@@ -109,6 +109,23 @@ namespace HawalaExchange.Application.Services
                 if (expense == null)
                     throw new KeyNotFoundException($"مصرف با شناسه {id} یافت نشد.");
 
+                var title = updateDto.Title.Trim();
+                var description = string.IsNullOrWhiteSpace(updateDto.Description) ? title : updateDto.Description.Trim();
+                if (updateDto.ExpenseAccountId == expense.ExpenseAccountId && updateDto.PaidFromAccountId == expense.PaidFromAccountId &&
+                    updateDto.CurrencyId == expense.CurrencyId && updateDto.Amount == expense.Amount && updateDto.ExpenseDate == expense.ExpenseDate)
+                {
+                    if (expense.Title != title || expense.Description != description)
+                    {
+                        expense.Title = title;
+                        expense.Description = description;
+                        expense.ModifiedAt = DateTime.UtcNow;
+                        expense.ModifiedBy = GetCurrentUserId();
+                        await _context.SaveChangesAsync();
+                    }
+                    await dbTransaction.CommitAsync();
+                    return await GetByIdAsync(id) ?? throw new InvalidOperationException("مصرف یافت نشد.");
+                }
+
                 await ValidateAccountsAsync(
                     updateDto.ExpenseAccountId,
                     updateDto.PaidFromAccountId,

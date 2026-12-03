@@ -23,10 +23,14 @@ namespace HawalaExchange.Application.Interfaces.Services
         Task DeleteHawalaAsync(long id);
         Task<HawalaDto?> GetHawalaByIdAsync(long id);
         Task<HawalaListResultDto> GetHawalasAsync(HawalaFilterDto filter, CancellationToken cancellationToken = default);
+        Task<List<HawalaDirectCommissionTotalDto>> GetDirectCommissionTotalsAsync(HawalaFilterDto filter, CancellationToken cancellationToken = default);
         Task<HawalaStatisticsDto> GetStatisticsAsync(CancellationToken cancellationToken = default);
         Task<CorrespondentHawalaRangeResultDto> GetCorrespondentRangeAsync(CorrespondentHawalaRangeFilterDto filter);
         Task<HawalaAmountSummaryDto> GetAmountSummaryAsync(HawalaAmountSummaryRequest request, CancellationToken cancellationToken = default);
         Task<List<HawalaBrowserAmountRow>> GetSelectionAmountsAsync(long[] ids, CancellationToken cancellationToken = default);
+        Task<System.Text.Json.JsonElement> GetSelectionTotalsAsync(long[] ids, CancellationToken cancellationToken = default);
+        Task<long[]> GetFilteredHawalaSelectionIdsAsync(HawalaFilterDto filter, CancellationToken cancellationToken = default);
+        Task<List<HawalaDto>> GetPendingSettlementSelectionAsync(HawalaFilterDto filter, long[]? selectedIds = null, CancellationToken cancellationToken = default);
        
         Task<HawalaDto> MarkAsPaidAsync(long id, long paidFromAccountId);
         Task<HawalaDto> MarkAsPaidAsync(long id, PayHawalaDto payment);

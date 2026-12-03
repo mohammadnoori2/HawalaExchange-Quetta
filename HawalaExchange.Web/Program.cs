@@ -81,6 +81,7 @@ public partial class Program
             })
             .ValidateOnStart();
         builder.Services.AddSingleton<IDatabaseBackupRunner, DatabaseBackupRunner>();
+        builder.Services.AddSingleton<IDatabaseBackupArchiver, DatabaseBackupArchiver>();
         builder.Services.AddHostedService<DatabaseBackupWorker>();
 
         // ============================================================

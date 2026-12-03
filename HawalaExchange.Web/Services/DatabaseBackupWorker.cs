@@ -8,6 +8,8 @@ namespace HawalaExchange.Web.Services;
 public sealed class DatabaseBackupOptions
 {
     public bool Enabled { get; set; } = true;
+    public bool CompressSqlServerBackups { get; set; } = true;
+    public bool RemoveRawAfterCompression { get; set; } = true;
     public string TimeZoneId { get; set; } = "Asia/Kabul";
     public string Directory { get; set; } = "App_Data/DatabaseBackups";
     public string PgDumpPath { get; set; } = "pg_dump";
@@ -31,7 +33,7 @@ public interface IDatabaseBackupRunner
 }
 
 public sealed class DatabaseBackupWorker(IOptions<DatabaseBackupOptions> options,
-    IDatabaseBackupRunner runner, ILogger<DatabaseBackupWorker> logger) : BackgroundService
+    IDatabaseBackupRunner runner, ILogger<DatabaseBackupWorker> logger, IDatabaseBackupArchiver? archiver = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -80,8 +82,26 @@ public sealed class DatabaseBackupWorker(IOptions<DatabaseBackupOptions> options
                 logger.LogInformation("Database backup for {Slot} created: {BackupPath}; verification pending.", slot, result);
             }
             await runner.VerifyAsync(result, cancellationToken);
-            await WriteReceiptAsync(marker, result, cancellationToken);
-            logger.LogInformation("Database backup for {Slot} completed: {BackupPath}", slot, result);
+            var finalPath = result;
+            if (archiver is not null)
+            {
+                try { finalPath = await archiver.ArchiveAsync(result, cancellationToken); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A remote SQL path or restrictive ACL must never discard a valid backup.
+                    logger.LogWarning(ex, "Backup archive unavailable; verified raw backup retained for {Slot}.", slot);
+                }
+            }
+            await WriteReceiptAsync(marker, finalPath, cancellationToken);
+            // Only this newly created raw backup is eligible, and only after the durable
+            // completion receipt points to the verified, lossless archive. Older backups stay intact.
+            if (archiver is not null && finalPath != result)
+            {
+                try { archiver.RemoveVerifiedRaw(result, finalPath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { logger.LogWarning(ex, "Compressed backup completed; raw file retained for {Slot}.", slot); }
+            }
+            logger.LogInformation("Database backup for {Slot} completed: {BackupPath}", slot, finalPath);
         }
     }
 

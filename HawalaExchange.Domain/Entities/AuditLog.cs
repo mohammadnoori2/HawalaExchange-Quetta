@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -33,6 +33,16 @@ namespace HawalaExchange.Domain.Entities
 
         [Column(TypeName = "nvarchar(max)")]
         public string? NewValue { get; set; }
+
+        // Storage fields are separate from the public, searchable plaintext projection.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? OldValuePlain { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? NewValuePlain { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public byte[]? OldValueCompressed { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public byte[]? NewValueCompressed { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

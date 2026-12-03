@@ -113,6 +113,22 @@ public sealed class DatabaseBackupRunner(IConfiguration configuration, IOptions<
     public async Task VerifyAsync(string backupPath, CancellationToken cancellationToken)
     {
         if (!string.Equals(configuration["Database:Provider"] ?? "SqlServer", "SqlServer", StringComparison.OrdinalIgnoreCase)) return;
+        if (!backupPath.EndsWith(".bak.gz", StringComparison.OrdinalIgnoreCase))
+        {
+            await VerifySqlBackupAsync(backupPath, cancellationToken);
+            return;
+        }
+        var expanded = backupPath + ".verify-" + Guid.NewGuid().ToString("N") + ".bak";
+        try
+        {
+            await VerifiedBackupArchive.ExpandAsync(backupPath, expanded, cancellationToken);
+            await VerifySqlBackupAsync(expanded, cancellationToken);
+        }
+        finally { if (File.Exists(expanded)) File.Delete(expanded); }
+    }
+
+    private async Task VerifySqlBackupAsync(string backupPath, CancellationToken cancellationToken)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(30));
         await using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnection")

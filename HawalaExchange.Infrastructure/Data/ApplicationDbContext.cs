@@ -430,6 +430,7 @@ namespace HawalaExchange.Infrastructure.Data
                 : null;
             try
             {
+                PrepareAuditPayloads();
                 var result = base.SaveChanges(acceptAllChangesOnSuccess);
                 SaveAuditEntries(auditEntries, processId);
                 RefreshCashBalanceAlerts(cashAlertTargets);
@@ -468,6 +469,7 @@ namespace HawalaExchange.Infrastructure.Data
                 : null;
             try
             {
+                PrepareAuditPayloads();
                 var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
                 await SaveAuditEntriesAsync(auditEntries, processId, cancellationToken);
                 await RefreshCashBalanceAlertsAsync(cashAlertTargets, cancellationToken);
@@ -577,7 +579,8 @@ namespace HawalaExchange.Infrastructure.Data
                 })
                 .ToDictionary(x => (x.AccountId, x.CurrencyId), x => x.Balance);
             if (UpdateCashBalanceAlertStates(settings, balances))
-                base.SaveChanges(acceptAllChangesOnSuccess: true);
+                PrepareAuditPayloads();
+            base.SaveChanges(acceptAllChangesOnSuccess: true);
         }
 
         private async Task RefreshCashBalanceAlertsAsync(
@@ -607,7 +610,8 @@ namespace HawalaExchange.Infrastructure.Data
                 })
                 .ToDictionaryAsync(x => (x.AccountId, x.CurrencyId), x => x.Balance, cancellationToken);
             if (UpdateCashBalanceAlertStates(settings, balances))
-                await base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
+                PrepareAuditPayloads();
+            await base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
         }
 
         private bool UpdateCashBalanceAlertStates(
@@ -769,12 +773,13 @@ namespace HawalaExchange.Infrastructure.Data
                 .Where(x => !x.Metadata.IsPrimaryKey() && !x.Metadata.IsConcurrencyToken)
                 .OrderBy(x => x.Metadata.Name, StringComparer.Ordinal)
                 .Select(x => new KeyValuePair<string, object?>(x.Metadata.Name,
-                    NormalizeLedgerComparisonValue(original ? x.OriginalValue : x.CurrentValue))));
+                    NormalizeLedgerComparisonValue(original ? x.OriginalValue : x.CurrentValue, x.Metadata.GetScale()))));
 
-        private static object? NormalizeLedgerComparisonValue(object? value) => value switch
+        private static object? NormalizeLedgerComparisonValue(object? value, int? scale) => value switch
         {
             // SQL decimal scale and datetime2 Kind differ from newly constructed CLR values.
-            decimal amount => amount.ToString("G29", System.Globalization.CultureInfo.InvariantCulture),
+            decimal amount => (scale.HasValue ? decimal.Round(amount, scale.Value, MidpointRounding.AwayFromZero) : amount)
+                .ToString("G29", System.Globalization.CultureInfo.InvariantCulture),
             DateTime date => date.Ticks,
             _ => value
         };
@@ -923,12 +928,34 @@ namespace HawalaExchange.Infrastructure.Data
             catch { id = 0; return false; }
         }
 
+        private void PrepareAuditPayloads()
+        {
+            if (!Database.IsSqlServer()) return;
+            ChangeTracker.DetectChanges();
+            foreach (var entry in ChangeTracker.Entries<AuditLog>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+            {
+                if (entry.State == EntityState.Added || entry.Property(x => x.OldValue).IsModified)
+                {
+                    var payload = AuditPayloadCodec.Pack(entry.Entity.OldValue);
+                    entry.Entity.OldValuePlain = payload.Plain;
+                    entry.Entity.OldValueCompressed = payload.Compressed;
+                }
+                if (entry.State == EntityState.Added || entry.Property(x => x.NewValue).IsModified)
+                {
+                    var payload = AuditPayloadCodec.Pack(entry.Entity.NewValue);
+                    entry.Entity.NewValuePlain = payload.Plain;
+                    entry.Entity.NewValueCompressed = payload.Compressed;
+                }
+            }
+        }
+
         private void SaveAuditEntries(IReadOnlyCollection<PendingAuditEntry> entries, Guid processId)
         {
             if (entries.Count == 0) return;
             var auditLog = AuditLogs.Local.FirstOrDefault(x => x.ProcessId == processId) ??
                            AuditLogs.FirstOrDefault(x => x.ProcessId == processId);
             MergeAuditEntries(auditLog, entries, processId);
+            PrepareAuditPayloads();
             base.SaveChanges(acceptAllChangesOnSuccess: true);
         }
 
@@ -941,6 +968,7 @@ namespace HawalaExchange.Infrastructure.Data
             var auditLog = AuditLogs.Local.FirstOrDefault(x => x.ProcessId == processId) ??
                            await AuditLogs.FirstOrDefaultAsync(x => x.ProcessId == processId, cancellationToken);
             MergeAuditEntries(auditLog, entries, processId);
+            PrepareAuditPayloads();
             await base.SaveChangesAsync(acceptAllChangesOnSuccess: true, cancellationToken);
         }
 
@@ -1282,6 +1310,7 @@ namespace HawalaExchange.Infrastructure.Data
 
             ConfigureIdentityTables(modelBuilder);
             ConfigureIdentity(modelBuilder);
+            ConfigureAuditPayloadStorage(modelBuilder);
             ConfigureIndexes(modelBuilder);
             ConfigureDefaultValues(modelBuilder);
             ConfigureDecimalPrecision(modelBuilder);
@@ -1734,6 +1763,26 @@ namespace HawalaExchange.Infrastructure.Data
         // ==========================================
         // ایندکس‌ها
         // ==========================================
+        private void ConfigureAuditPayloadStorage(ModelBuilder modelBuilder)
+        {
+            if (Database.IsSqlServer())
+            {
+                // Existing SQL writers may keep using OldValue/NewValue. EF reads either
+                // representation through non-persisted projections, including text searches.
+                modelBuilder.Entity<AuditLog>().Property(x => x.OldValuePlain).HasColumnName("OldValue").HasColumnType("nvarchar(max)");
+                modelBuilder.Entity<AuditLog>().Property(x => x.NewValuePlain).HasColumnName("NewValue").HasColumnType("nvarchar(max)");
+                modelBuilder.Entity<AuditLog>().Property(x => x.OldValue).HasColumnName("OldValueRead")
+                    .HasComputedColumnSql("COALESCE([OldValue],CONVERT(nvarchar(max),DECOMPRESS([OldValueCompressed])))", stored: false);
+                modelBuilder.Entity<AuditLog>().Property(x => x.NewValue).HasColumnName("NewValueRead")
+                    .HasComputedColumnSql("COALESCE([NewValue],CONVERT(nvarchar(max),DECOMPRESS([NewValueCompressed])))", stored: false);
+            }
+            else
+            {
+                modelBuilder.Entity<AuditLog>().Ignore(x => x.OldValuePlain).Ignore(x => x.NewValuePlain)
+                    .Ignore(x => x.OldValueCompressed).Ignore(x => x.NewValueCompressed);
+            }
+        }
+
         private static void ConfigureIndexes(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Branch>().HasIndex(x => new { x.TenantId, x.Code }).IsUnique();

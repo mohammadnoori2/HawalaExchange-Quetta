@@ -53,12 +53,15 @@ public sealed class AuditPayloadOptimizationTests(SqlServerPerformanceFixture fi
         db.MoneyExchangeOperations.Add(exchange); await db.SaveChangesAsync();
         LedgerEntry Row(string description, decimal amount = 10) => new() { MoneyExchangeOperationId = exchange.Id,
             AccountId = cash.Id, CurrencyId = 1, BadehKar = amount, Description = description, CreatedAt = exchange.ExchangeDate };
-        var unchanged = Row("UNCHANGED"); var changed = Row("CHANGED-AMOUNT"); var duplicate = Row("DUPLICATE");
+        var unchanged = Row("UNCHANGED", 10.12345678m); var changed = Row("CHANGED-AMOUNT"); var duplicate = Row("DUPLICATE");
         db.LedgerEntries.AddRange(unchanged, changed, duplicate); await db.SaveChangesAsync();
         var process = db.GetCurrentAuditProcessId(); var audit = await db.AuditLogs.SingleAsync(x => x.ProcessId == process);
         var oldJson = audit.OldValue;
+        // SQL rounds persisted ledger amounts to the mapped scale. Reload to reproduce
+        // a later request comparing rounded rows against newly calculated decimals.
+        await db.Entry(unchanged).ReloadAsync();
         db.LedgerEntries.RemoveRange(unchanged, changed, duplicate);
-        var replacement = Row("UNCHANGED"); var changedReplacement = Row("CHANGED-AMOUNT", 20);
+        var replacement = Row("UNCHANGED", 10.12345678m); var changedReplacement = Row("CHANGED-AMOUNT", 20);
         db.LedgerEntries.AddRange(replacement, changedReplacement, Row("DUPLICATE"), Row("DUPLICATE"));
         // A non-exchange ledger row must never disappear from audit capture.
         var ordinary = Row("ORDINARY"); ordinary.MoneyExchangeOperationId = null; db.LedgerEntries.Add(ordinary);

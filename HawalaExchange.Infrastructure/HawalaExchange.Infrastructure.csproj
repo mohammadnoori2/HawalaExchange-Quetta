@@ -51,4 +51,7 @@
     <PackageReference Include="System.IO.Packaging" Version="10.0.11" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Sql\Maintenance\CompactAuditPayloads.sql" />
+  </ItemGroup>
 </Project>

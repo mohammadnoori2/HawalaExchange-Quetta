@@ -638,10 +638,30 @@ namespace HawalaExchange.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("NewValue")
-                        .HasColumnType("nvarchar(max)");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("NewValueRead")
+                        .HasComputedColumnSql("COALESCE([NewValue],CONVERT(nvarchar(max),DECOMPRESS([NewValueCompressed])))", false);
+
+                    b.Property<string>("NewValuePlain")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("NewValue");
+
+                    b.Property<byte[]>("NewValueCompressed")
+                        .HasColumnType("varbinary(max)");
 
                     b.Property<string>("OldValue")
-                        .HasColumnType("nvarchar(max)");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("OldValueRead")
+                        .HasComputedColumnSql("COALESCE([OldValue],CONVERT(nvarchar(max),DECOMPRESS([OldValueCompressed])))", false);
+
+                    b.Property<string>("OldValuePlain")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("OldValue");
+
+                    b.Property<byte[]>("OldValueCompressed")
+                        .HasColumnType("varbinary(max)");
 
                     b.Property<Guid>("ProcessId")
                         .HasColumnType("uniqueidentifier");

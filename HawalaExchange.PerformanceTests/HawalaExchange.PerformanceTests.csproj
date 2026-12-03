@@ -21,6 +21,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="..\HawalaExchange.Web\Services\DatabaseBackupWorker.cs" Link="WebServices\DatabaseBackupWorker.cs" />
+    <Compile Include="..\HawalaExchange.Web\Services\FinancialReceiptPreview.cs" Link="WebServices\FinancialReceiptPreview.cs" />
+    <Compile Include="..\HawalaExchange.Web\Services\VerifiedBackupArchive.cs" Link="WebServices\VerifiedBackupArchive.cs" />
     <Compile Include="..\HawalaExchange.Web\Services\DatabaseBackupRunner.cs" Link="WebServices\DatabaseBackupRunner.cs" />
     <Compile Include="..\HawalaExchange.Web\Helpers\HawalaPaymentAccountSelection.cs" Link="WebHelpers\HawalaPaymentAccountSelection.cs" />
     <Compile Include="..\HawalaExchange.Web\Helpers\HawalaDestinationEdit.cs" Link="WebHelpers\HawalaDestinationEdit.cs" />

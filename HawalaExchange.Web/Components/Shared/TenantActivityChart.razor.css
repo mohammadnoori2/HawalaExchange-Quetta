@@ -10,7 +10,7 @@
 .activity-ranking-table th:first-child { width: 30%; overflow-wrap: anywhere; }
 .activity-ranking-table tbody tr:last-child > * { border-bottom: 0; }
 .activity-ranking-table tbody tr:hover { background: var(--surface-muted,var(--surface-muted, #f8fafc)); }
-.tenant-name-link { color: var(--app-primary,#086a91); text-decoration: underline; text-underline-offset: .2em; }
+.tenant-name-link { color: var(--app-primary,#086a91); }
 .activity-meter-row { display: flex; align-items: center; gap: 1rem; }
 .activity-meter-track { display: block; flex: 1 1 0; height: 1.25rem; overflow: hidden; border-radius: .35rem; background: var(--app-primary-soft,#eaf5fa); }
 .activity-meter-fill { display: block; height: 100%; border-radius: inherit; background: var(--chart-blue); }

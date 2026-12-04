@@ -3,7 +3,7 @@
 .platform-activity-filters > * { min-width: 0; }
 .platform-activity-filters.fixed-tenant-filters { grid-template-columns: repeat(2,minmax(10rem,1fr)) auto; }
 .platform-activity-filters .form-label { display: block; margin-bottom: .375rem; }
-.platform-activity-name { border: 0; padding: .375rem .5rem; background: transparent; color: var(--app-primary); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
+.platform-activity-name { border: 0; padding: .375rem .5rem; background: transparent; color: var(--app-primary); font: inherit; cursor: pointer; overflow-wrap: anywhere; }
 .platform-activity-name:hover { background: var(--app-primary-soft); border-radius: .375rem; }
 .platform-activity-days > summary { cursor: pointer; padding: .75rem; color: var(--app-primary); font-weight: 600; border: 1px solid var(--app-border); border-radius: .5rem; }
 .platform-activity ::deep tfoot { background: var(--surface-muted); font-weight: 600; }

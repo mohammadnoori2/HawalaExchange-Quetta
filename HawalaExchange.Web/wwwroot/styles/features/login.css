@@ -614,7 +614,6 @@
 
     .forgot-link:hover {
         color: var(--primary-dark);
-        text-decoration: underline;
     }
 
 /* =========================================
@@ -962,7 +961,6 @@
 
         .back-link a:hover {
             color: var(--primary-dark, #4338CA);
-            text-decoration: underline;
         }
 
 /* Error state for input */

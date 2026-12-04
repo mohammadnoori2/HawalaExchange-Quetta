@@ -210,3 +210,17 @@ test('bottom scrollbar follows table scroll and hides when native scrollbar is i
         globalThis.requestAnimationFrame = priorFrame;
     }
 });
+
+test('effective totals use agreed currency and give independent conversion priority', async () => {
+    const { summarize } = await import('../../HawalaExchange.Web/wwwroot/js/selection-amounts.js');
+    const agreed = { currency: 'AFN', original: '6500', settlementCurrency: 'USD', converted: '100', hasConversion: true };
+    const rows = new Map([
+        [1, agreed],
+        [2, { ...agreed, hasIndependentExchange: true, independentCurrency: 'EUR', independentConverted: '90' }],
+        [3, { currency: 'USD', original: '25' }]
+    ]);
+    assert.deepEqual(summarize(new Set(rows.keys()), rows).effectiveTotals, [
+        { currency: 'USD', amount: 12500000000n },
+        { currency: 'EUR', amount: 9000000000n }
+    ]);
+});

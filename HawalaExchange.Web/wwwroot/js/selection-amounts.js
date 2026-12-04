@@ -35,7 +35,11 @@ export function summarize(ids, cache) {
             if (!cancelled) effectiveTotals.set(row.independentCurrency, (effectiveTotals.get(row.independentCurrency) || 0n) + converted);
         } else if (!cancelled) {
             if (hasIndependent) independentIncomplete++;
-            else effectiveTotals.set(row.currency, (effectiveTotals.get(row.currency) || 0n) + amount);
+            else {
+                const useSettlement = row.settlementCurrency && row.settlementCurrency !== row.currency && exact.converted !== null;
+                const currency = useSettlement ? row.settlementCurrency : row.currency;
+                effectiveTotals.set(currency, (effectiveTotals.get(currency) || 0n) + (useSettlement ? exact.converted : amount));
+            }
         }
         const originalKey = JSON.stringify([row.currency, cancelled]);
         const original = originals.get(originalKey) || { currency: row.currency, cancelled, amount: 0n };

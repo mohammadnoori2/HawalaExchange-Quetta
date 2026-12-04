@@ -20,6 +20,8 @@ public static class HawalaSelectionTotals
             }).ToArray();
         bool HasIndependentAmount(HawalaBrowserAmountRow row) =>
             row.IndependentConverted is not null && !string.IsNullOrEmpty(row.IndependentCurrency);
+        bool HasSettlementAmount(HawalaBrowserAmountRow row) =>
+            row.Converted is not null && !string.IsNullOrEmpty(row.SettlementCurrency) && row.Currency != row.SettlementCurrency;
         return new {
             count,
             missing = Math.Max(0, count - rows.Select(x => x.Row.Id).Distinct().Count()),
@@ -35,8 +37,8 @@ public static class HawalaSelectionTotals
             grand = agreements.Where(x => !x.Cancelled).GroupBy(x => x.Currency)
                 .Select(g => new { Currency = g.Key, Amount = Write(g.Sum(x => x.Native + x.Converted)) }).ToArray(),
             effectiveTotals = active.Where(x => !x.Row.HasIndependentExchange || HasIndependentAmount(x.Row))
-                .GroupBy(x => x.Row.HasIndependentExchange ? x.Row.IndependentCurrency : x.Row.Currency)
-                .Select(g => new { Currency = g.Key, Amount = Write(g.Sum(x => x.Row.HasIndependentExchange ? Read(x.Row.IndependentConverted!) : x.Amount)) }).ToArray(),
+                .GroupBy(x => x.Row.HasIndependentExchange ? x.Row.IndependentCurrency : HasSettlementAmount(x.Row) ? x.Row.SettlementCurrency : x.Row.Currency)
+                .Select(g => new { Currency = g.Key, Amount = Write(g.Sum(x => x.Row.HasIndependentExchange ? Read(x.Row.IndependentConverted!) : HasSettlementAmount(x.Row) ? x.Converted!.Value : x.Amount)) }).ToArray(),
             unconverted = active.Where(x => !x.Row.HasConversion && !x.Converted.HasValue && x.Row.Currency != x.Row.SettlementCurrency)
                 .GroupBy(x => x.Row.Currency).Select(g => new { Currency = g.Key, Amount = Write(g.Sum(x => x.Amount)) }).ToArray(),
             independentIncomplete = active.Count(x => x.Row.HasIndependentExchange && !HasIndependentAmount(x.Row)),

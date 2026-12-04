@@ -3,7 +3,11 @@
 @inherits ComponentBase
 @if (Hawala.HasIndependentExchange && Hawala.IndependentExchangeAmount.HasValue)
 {
-    <small class="d-block fw-semibold" dir="rtl">تبدیل‌شده: <bdi>@MoneyFormatHelper.Format(Hawala.IndependentExchangeAmount.Value) <CurrencyBadge Code="@Hawala.IndependentExchangeCurrency" /></bdi></small>
+    <small class="d-block fw-semibold" dir="rtl">تبدیل مستقل: <bdi>@MoneyFormatHelper.Format(Hawala.IndependentExchangeAmount.Value) <CurrencyBadge Code="@Hawala.IndependentExchangeCurrency" /></bdi></small>
+}
+@if (Hawala.SettlementConvertedPrincipal is decimal amount)
+{
+    <small class="d-block fw-semibold" dir="rtl">تبدیل توافقی: <bdi>@MoneyFormatHelper.Format(amount) <CurrencyBadge Code="@Hawala.SettlementConvertedCurrency" /></bdi></small>
 }
 @code {
     [Parameter, EditorRequired] public HawalaDto Hawala { get; set; } = default!;

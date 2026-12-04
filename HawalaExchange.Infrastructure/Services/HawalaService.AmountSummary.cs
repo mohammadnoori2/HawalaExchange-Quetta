@@ -20,8 +20,22 @@ public partial class HawalaService
             .ToListAsync(ct);
         return rows.ToDictionary(x => x.HawalaId);
     }
-    private async Task FillIndependentAmountsAsync(List<HawalaDto> items, CancellationToken ct)
+    private async Task FillListConversionAmountsAsync(List<HawalaDto> items, CancellationToken ct)
     {
+        var convertedIds = items.Where(x => x.IsSettlementConverted).Select(x => x.Id).ToArray();
+        if (convertedIds.Length > 0)
+        {
+            var valuations = await BuildAmountRows(_context.Hawalas.AsNoTracking()
+                    .Where(h => convertedIds.Contains(h.Id)))
+                .Where(x => x.Converted != null && x.TargetCurrency != x.PrincipalCurrency)
+                .Select(x => new { x.HawalaId, x.Converted, x.TargetCurrencyCode }).ToDictionaryAsync(x => x.HawalaId, ct);
+            foreach (var item in items)
+                if (valuations.TryGetValue(item.Id, out var value))
+                {
+                    item.SettlementConvertedPrincipal = value.Converted;
+                    item.SettlementConvertedCurrency = value.TargetCurrencyCode;
+                }
+        }
         var amounts = await ReadIndependentAmountsAsync(items.Where(x => x.HasIndependentExchange).Select(x => x.Id).ToArray(), ct);
         foreach (var item in items)
             if (amounts.TryGetValue(item.Id, out var converted))

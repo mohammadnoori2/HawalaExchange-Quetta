@@ -11,7 +11,10 @@ public sealed class AddHawalaSelectionTotalsProcedure : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         if (ActiveProvider != "Microsoft.EntityFrameworkCore.SqlServer") return;
-        migrationBuilder.Sql("""
+        migrationBuilder.Sql(ProcedureSql);
+    }
+
+    internal const string ProcedureSql = """
             CREATE OR ALTER PROCEDURE dbo.usp_HawalaSelectionTotals
                 @TenantId bigint, @Ids nvarchar(max)
             AS
@@ -74,8 +77,7 @@ public sealed class AddHawalaSelectionTotalsProcedure : Migration
                     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
                 ) AS [Value];
             END
-            """);
-    }
+            """;
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {

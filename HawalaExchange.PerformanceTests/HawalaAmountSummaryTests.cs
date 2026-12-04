@@ -35,6 +35,12 @@ public class HawalaAmountSummaryTests(SqlServerPerformanceFixture fixture)
         Assert.Equal(4,browserRows.Count);
         Assert.Equal(100m,decimal.Parse(Assert.Single(browserRows,x=>x.Id==converted.Id).Converted!,System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal("USD",Assert.Single(browserRows,x=>x.Id==native.Id).SettlementCurrency);
+        var totals = await service.GetSelectionTotalsAsync([converted.Id, native.Id]);
+        var effective = Assert.Single(totals.GetProperty("effectiveTotals").EnumerateArray());
+        Assert.Equal("USD", effective.GetProperty("currency").GetString());
+        Assert.Equal(200m, decimal.Parse(effective.GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+        var displayed = await service.GetHawalasAsync(new() { Identifier = HawalaIdentifierSearch.Create("Reference", key), PageSize = 10 });
+        Assert.Equal(100m, Assert.Single(displayed.Items, x => x.Id == converted.Id).SettlementConvertedPrincipal);
         Assert.True(Assert.Single(browserRows,x=>x.Id==cancelled.Id).Cancelled);
         var page=await service.GetHawalasAsync(new(){SearchTerm=key,PageSize=1,IncludeBrowserAmounts=true});
         Assert.Equal(Assert.Single(page.Items).Id,Assert.Single(page.AmountRows).Id);

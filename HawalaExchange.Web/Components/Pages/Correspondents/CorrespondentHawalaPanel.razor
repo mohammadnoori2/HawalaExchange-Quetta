@@ -259,7 +259,6 @@
     </div>
 
     <TableBottomScrollbar TableId="@recordSelectionScope" />
-    <RecordAmountStatus ScopeId="@recordSelectionScope" />
     @if (pageSize == 0 && !isLoading && scrollPage < totalPages)
     {
         <div class="text-center py-2">
@@ -267,19 +266,22 @@
                                 AutoLoad="@(!scrollLoadFailed)" LoadMore="LoadMoreHawalasAsync" />
         </div>
     }
-    <footer class="panel-pagination">
-        <span class="small text-muted">نمایش @hawalas.Count از @totalCount حواله</span>
-        @if (pageSize != 0)
-        {
-            <CompactPagination CurrentPage="currentPage"
-                               TotalPages="totalPages"
-                               PageChanged="GoToPageAsync" />
-        }
-        <PageSizeSelector @bind-Value="pageSize"
-                          @bind-CurrentPage="currentPage"
-                          Changed="() => LoadHawalasAsync(preserveAmountCache: true)"
-                          AriaLabel="تعداد حواله در هر صفحه" />
-    </footer>
+    <div class="hawala-list-dock">
+        <RecordAmountStatus ScopeId="@recordSelectionScope" />
+        <footer class="panel-pagination">
+            <span class="small text-muted">نمایش @hawalas.Count از @totalCount حواله</span>
+            @if (pageSize != 0)
+            {
+                <CompactPagination CurrentPage="currentPage"
+                                   TotalPages="totalPages"
+                                   PageChanged="GoToPageAsync" />
+            }
+            <PageSizeSelector @bind-Value="pageSize"
+                              @bind-CurrentPage="currentPage"
+                              Changed="() => LoadHawalasAsync(preserveAmountCache: true)"
+                              AriaLabel="تعداد حواله در هر صفحه" />
+        </footer>
+    </div>
 </section>
 
 <CorrespondentSettlementModal IsVisible="@showSettlementModal"

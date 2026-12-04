@@ -218,3 +218,18 @@
     border-top-color: #64748b;
     scrollbar-color: #cbd5e1 #263548;
 }
+
+.table-card:has(> .hawala-list-dock) {
+    overflow: clip;
+}
+
+.hawala-list-dock {
+    position: sticky;
+    bottom: 18px;
+    z-index: 6;
+    background: var(--surface);
+}
+
+.hawala-list-dock > .record-amount-status {
+    position: static;
+}

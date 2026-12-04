@@ -53,9 +53,11 @@
 @if(p.IsReversed){<small>@DisplayDates.DateTime(p.ReversedAt,true)</small>}</td></tr>}
 </tbody></table></div>
 <TableBottomScrollbar TableId="cash-executed-selection" />
-<RecordAmountStatus ScopeId="cash-executed-selection" />
 @if(!report.Page.Items.Any()){<div class="alert alert-light">حواله‌ای مطابق فیلترها یافت نشد.</div>}
-<div class="d-flex gap-2 align-items-center"><button class="btn btn-outline-primary" disabled="@(busy || report.Page.PageNumber<=1)" @onclick="() => Load(report.Page.PageNumber-1,false)">قبلی</button><span>@N(report.Page.PageNumber) / @N(report.Page.TotalPages)</span><button class="btn btn-outline-primary" disabled="@(busy || report.Page.PageNumber>=report.Page.TotalPages)" @onclick="() => Load(report.Page.PageNumber+1,false)">بعدی</button></div>
+<div class="hawala-list-dock">
+    <RecordAmountStatus ScopeId="cash-executed-selection" />
+    <div class="d-flex gap-2 align-items-center"><button class="btn btn-outline-primary" disabled="@(busy || report.Page.PageNumber<=1)" @onclick="() => Load(report.Page.PageNumber-1,false)">قبلی</button><span>@N(report.Page.PageNumber) / @N(report.Page.TotalPages)</span><button class="btn btn-outline-primary" disabled="@(busy || report.Page.PageNumber>=report.Page.TotalPages)" @onclick="() => Load(report.Page.PageNumber+1,false)">بعدی</button></div>
+</div>
 }
 </div>
 @code {

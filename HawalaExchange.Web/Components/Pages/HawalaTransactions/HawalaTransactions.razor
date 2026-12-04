@@ -350,7 +350,6 @@
         </div>
 
         <TableBottomScrollbar TableId="hawala-record-selection" />
-        <RecordAmountStatus ScopeId="hawala-record-selection" />
         @if (pageSize == 0 && !isLoading && scrollFilter is not null && scrollPage < totalPages)
         {
             <div class="text-center py-2">
@@ -358,20 +357,23 @@
                                     AutoLoad="@(!scrollPageFailed)" LoadMore="LoadScrollPageAsync" />
             </div>
         }
-        <div class="table-card-footer">
-            <div class="table-card-footer-left">
-                <span class="text-muted small">نمایش <strong>@filteredHawalas.Count</strong> از <strong>@totalCount</strong> حواله</span>
-                @if (pageSize != 0)
-                {
-                    <CompactPagination CurrentPage="currentPage"
-                                   TotalPages="totalPages"
-                                   PageChanged="GoToPageAsync" />
-                }
+        <div class="hawala-list-dock">
+            <RecordAmountStatus ScopeId="hawala-record-selection" />
+            <div class="table-card-footer">
+                <div class="table-card-footer-left">
+                    <span class="text-muted small">نمایش <strong>@filteredHawalas.Count</strong> از <strong>@totalCount</strong> حواله</span>
+                    @if (pageSize != 0)
+                    {
+                        <CompactPagination CurrentPage="currentPage"
+                                       TotalPages="totalPages"
+                                       PageChanged="GoToPageAsync" />
+                    }
+                </div>
+                <PageSizeSelector @bind-Value="pageSize"
+                                  @bind-CurrentPage="currentPage"
+                                  Changed="OnPageSizeChangedAsync"
+                                  AriaLabel="تعداد حواله در هر صفحه" />
             </div>
-            <PageSizeSelector @bind-Value="pageSize"
-                              @bind-CurrentPage="currentPage"
-                              Changed="OnPageSizeChangedAsync"
-                              AriaLabel="تعداد حواله در هر صفحه" />
         </div>
     </div>
 </div>

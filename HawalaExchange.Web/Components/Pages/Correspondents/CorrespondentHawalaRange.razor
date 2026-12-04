@@ -8,6 +8,7 @@
 @rendermode InteractiveServer
 @inject ICorrespondentService CorrespondentService
 @inject IHawalaService HawalaService
+@inject HawalaExchange.Web.Services.UiReferenceDataCache ReferenceDataCache
 @inject IJSRuntime JS
 @inject NavigationManager NavigationManager
 
@@ -95,8 +96,20 @@
                             <PersianDatePicker @bind-Value="rangeEndDate" IncludeTime="false" Placeholder="تاریخ ختم" />
                         </div>
                     }
+                    <div class="col-lg-2 col-md-4">
+                        <label class="form-label" for="range-original-currency">ارز اصلی حواله</label>
+                        <select id="range-original-currency" class="form-select form-select-sm"
+                                @bind="rangeFilter.OriginalCurrencyId">
+                            <option value="">همه ارزها</option>
+                            @foreach (var currency in currencies)
+                            {
+                                <option value="@currency.Id">@currency.Code - @currency.Name</option>
+                            }
+                        </select>
+                    </div>
                     <div class="col-lg-2 col-md-4 d-flex gap-2">
-                        <button class="btn btn-sm btn-primary flex-fill" @onclick="LoadRangeReport" disabled="@rangeLoading">
+                        <button class="btn btn-sm btn-primary flex-fill" @onclick="LoadRangeReport"
+                                disabled="@(rangeLoading || rangePdfLoading)">
                             @(rangeLoading ? "در حال نمایش..." : "نمایش")
                         </button>
                     </div>
@@ -105,132 +118,73 @@
                 @if (rangeResult != null)
                 {
                     <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
-                        <span class="small fw-semibold">تعداد حواله‌ها: @rangeResult.Hawalas.Count</span>
+                        <span class="small fw-semibold">تعداد حواله‌ها: @rangeResult.TotalCount</span>
                         <PermissionAction Actions="Export"><button type="button"
                                 class="btn btn-sm btn-outline-danger"
                                 @onclick="ExportRangePdf"
-                                disabled="@(rangePdfLoading || rangeResult.Hawalas.Count == 0)">
+                                disabled="@(rangeLoading || rangePdfLoading || rangeResult.TotalCount == 0)">
                             @(rangePdfLoading ? "در حال ایجاد..." : "خروجی PDF")
                         </button></PermissionAction>
                     </div>
 
-                    <div id="correspondentRangeReport">
-                        <div class="range-report-heading">
-                            <h5>گزارش محدوده حواله‌های نمایندگی</h5>
-                            <div class="range-report-facts">
-                                <span><strong>نمایندگی:</strong> @correspondent.Name</span>
-                                <span><strong>کد:</strong> @correspondent.Code</span>
-                                <span><strong>نوع حواله:</strong> @rangeReportHawalaType</span>
-                                <span><strong>محدوده:</strong> @rangeReportDescription</span>
-                            </div>
-                        </div>
-
-                        <div class="table-responsive mb-3">
-                            <SelectedRecordsToolbar ScopeId="range-record-selection" EnableAmountSummary="true" AmountEpoch="@amountEpoch.ToString()" VisibleIds="@rangeResult.Hawalas.Select(x => x.Id)" ResetKey="@CorrespondentId.ToString()" />
-                            <GlobalDataGrid id="range-record-selection" class="table table-sm table-hover align-middle hawala-range-table">
-                                <thead>
-                                    <tr>
-                                        <RecordSelectionHeader /><th>#</th>
-                                        <th>نمبر مسلسل</th>
-                                        <th>تاریخ</th>
-                                        <th>فرستنده</th>
-                                        <th>گیرنده</th>
-                                        <th>محل پرداخت</th>
-                                        <th>مبلغ</th>
-                                        <th>ارز</th>
-                                        <th>کارمزد</th>
-                                        <th>ارز کارمزد</th>
-                                        <th>کارمزد نمایندگی</th>
-                                        <th>ارز کارمزد نمایندگی</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @if (rangeResult.Hawalas.Count == 0)
-                                    {
-                                        <tr><td colspan="13" class="text-center text-muted py-3">در این محدوده حواله‌ای یافت نشد.</td></tr>
-                                    }
-                                    else
-                                    {
-                                        var reportIndex = 1;
-                                        @foreach (var hawala in rangeResult.Hawalas)
-                                        {
-                                            <tr>
-                                                <RecordSelectionCell RecordId="@hawala.Id" />
-                                                <td>@reportIndex</td>
-                                                <td class="fw-bold">@hawala.Number</td>
-                                                <td><AppDateTime Value="@hawala.CreatedAt" /></td>
-                                                <td>@GetFullName(hawala.SenderName, hawala.SenderFatherName)</td>
-                                                <td>@GetFullName(hawala.ReceiverName, hawala.ReceiverFatherName)</td>
-                                                <td><RecordDetailsLink Kind="PaymentLocation" Id="hawala.PaymentLocationId" Text="@GetPaymentLocation(hawala)" /></td>
-                                                <td class="fw-bold" dir="ltr">@MoneyFormatHelper.Format(hawala.FromAmount)</td>
-                                                <td><CurrencyBadge Code="@hawala.FromCurrencyCode" /></td>
-                                                <td dir="ltr">@(hawala.CommissionAmount.HasValue ? MoneyFormatHelper.Format(hawala.CommissionAmount.Value) : "—")</td>
-                                                <td>@(hawala.CommissionCurrencyCode ?? "—")</td>
-                                                <td dir="ltr">@(hawala.AgentCommissionAmount.HasValue ? MoneyFormatHelper.Format(hawala.AgentCommissionAmount.Value) : "—")</td>
-                                                <td>@(hawala.AgentCommissionCurrencyCode ?? "—")</td>
-                                            </tr>
-                                            reportIndex++;
-                                        }
-                                    }
-                                </tbody>
-                            </GlobalDataGrid>
-                            <TableBottomScrollbar TableId="range-record-selection" />
-                            <RecordAmountStatus ScopeId="range-record-selection" />
-                        </div>
-
-                        <h6 class="fw-bold mb-2">خلاصه حساب در محدوده</h6>
-                        <div class="table-responsive">
-                            <GlobalDataGrid class="table table-sm table-bordered align-middle mb-0">
-                                <thead>
-                                    <tr>
-                                        <th>ارز</th>
-                                        <th>مجموع بدهکار</th>
-                                        <th>مجموع طلبکار</th>
-                                        <th>بیلانس محدوده</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @if (rangeResult.Summaries.Count == 0)
-                                    {
-                                        <tr><td colspan="4" class="text-center text-muted">برای این محدوده رکورد حساب نمایندگی وجود ندارد.</td></tr>
-                                    }
-                                    else
-                                    {
-                                        @foreach (var summary in rangeResult.Summaries)
-                                        {
-                                            <tr>
-                                                <td class="fw-bold"><CurrencyBadge Code="@summary.CurrencyCode" /></td>
-                                                <td class="text-danger fw-bold" dir="ltr">@MoneyFormatHelper.Format(summary.TotalDebit)</td>
-                                                <td class="text-success fw-bold" dir="ltr">@MoneyFormatHelper.Format(summary.TotalCredit)</td>
-                                                <td class="fw-bold @(summary.Balance < 0 ? "text-danger" : "text-primary")" dir="ltr">@MoneyFormatHelper.Format(summary.Balance)</td>
-                                            </tr>
-                                        }
-                                    }
-                                </tbody>
-                            </GlobalDataGrid>
-                        </div>
-                    </div>
+                    <CorrespondentHawalaRangeReport
+                                                    Correspondent="correspondent" Result="rangeResult"
+                                                    HawalaType="@rangeReportHawalaType" Description="@rangeReportDescription"
+                                                    OriginalCurrencyLabel="@rangeReportCurrencyLabel"
+                                                    Interactive="true" AmountEpoch="@amountEpoch.ToString()"
+                                                    FirstRowNumber="@((rangeResult.PageNumber - 1) * RangePageSize + 1)" />
+                    <fieldset disabled="@(rangeLoading || rangePdfLoading)">
+                        <CompactPagination CurrentPage="@rangeResult.PageNumber" TotalPages="@RangeTotalPages"
+                                           PageChanged="LoadRangePage" />
+                    </fieldset>
                 }
             </div>
         </section>
+
+        @if (printResult != null)
+        {
+            <div hidden>
+                <div id="correspondentRangeReport">
+                    <CorrespondentHawalaRangeReport Correspondent="correspondent" Result="printResult"
+                                                    HawalaType="@rangeReportHawalaType" Description="@rangeReportDescription"
+                                                    OriginalCurrencyLabel="@rangeReportCurrencyLabel" />
+                </div>
+            </div>
+        }
     }
 </div>
 
 @code {
+    private const int RangePageSize = 25;
     private long amountEpoch;
     private HawalaPeriodSelect? periodSelect;
-    private void ClearRangeResult() { rangeResult = null; rangeError = string.Empty; }
+
+    private void ClearRangeResult()
+    {
+        appliedFilter = null;
+        rangeResult = null;
+        rangeError = string.Empty;
+    }
+
     private async Task RefreshPageDataAsync()
     {
+        if (rangeLoading || rangePdfLoading)
+            return;
+
         var hasReport = rangeResult != null;
         await LoadCorrespondentAsync(resetFilters: false);
         if (hasReport && correspondent != null) await LoadRangeReport();
     }
+
     [Parameter] public long CorrespondentId { get; set; }
 
     private CorrespondentDto? correspondent;
+    private IReadOnlyList<CurrencyDto> currencies = [];
     private CorrespondentHawalaRangeFilterDto rangeFilter = new();
+    private CorrespondentHawalaRangeFilterDto? appliedFilter;
     private CorrespondentHawalaRangeResultDto? rangeResult;
+    private CorrespondentHawalaRangeResultDto? printResult;
+    private string? queuedPrintFileName;
     private DateTime rangeStartDate = DateTime.Today.AddMonths(-1);
     private DateTime rangeEndDate = DateTime.Today;
     private bool isLoading = true;
@@ -240,7 +194,12 @@
     private string rangeError = string.Empty;
     private string rangeReportHawalaType = string.Empty;
     private string rangeReportDescription = string.Empty;
+    private string rangeReportCurrencyLabel = string.Empty;
     private long? loadedCorrespondentId;
+
+    private int RangeTotalPages => rangeResult is { TotalCount: > 0 }
+        ? (rangeResult.TotalCount - 1) / RangePageSize + 1
+        : 0;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -264,6 +223,7 @@
                 return;
             }
 
+            currencies = (await ReferenceDataCache.GetAllCurrenciesAsync()).OrderBy(currency => currency.Code).ToList();
             if (resetFilters) ResetRangeFilter();
         }
         catch (Exception ex)
@@ -288,35 +248,61 @@
         };
         rangeStartDate = DateTime.Today.AddMonths(-1);
         rangeEndDate = DateTime.Today;
+        appliedFilter = null;
         rangeResult = null;
+        printResult = null;
+        queuedPrintFileName = null;
         rangeError = string.Empty;
     }
 
     private async Task LoadRangeReport()
     {
-        rangeError = string.Empty;
+        if (rangeLoading || rangePdfLoading)
+            return;
+
+        var filter = new CorrespondentHawalaRangeFilterDto
+        {
+            CorrespondentId = CorrespondentId,
+            HawalaType = rangeFilter.HawalaType,
+            RangeType = rangeFilter.RangeType,
+            PeriodId = rangeFilter.PeriodId,
+            OriginalCurrencyId = rangeFilter.OriginalCurrencyId,
+            StartNumber = rangeFilter.StartNumber,
+            EndNumber = rangeFilter.EndNumber,
+            StartDate = rangeStartDate,
+            EndDate = rangeEndDate
+        };
         rangeResult = null;
+        appliedFilter = null;
+        await FetchRangePage(filter, 1);
+    }
 
-        if (rangeFilter.RangeType == "Date")
-        {
-            rangeFilter.StartDate = rangeStartDate;
-            rangeFilter.EndDate = rangeEndDate;
-            rangeFilter.StartNumber = null;
-            rangeFilter.EndNumber = null;
-        }
-        else
-        {
-            rangeFilter.StartDate = null;
-            rangeFilter.EndDate = null;
-        }
+    private Task LoadRangePage(int pageNumber) =>
+        appliedFilter != null && !rangeLoading && !rangePdfLoading
+            ? FetchRangePage(appliedFilter, pageNumber)
+            : Task.CompletedTask;
 
+    private async Task FetchRangePage(CorrespondentHawalaRangeFilterDto filter, int pageNumber)
+    {
+        rangeError = string.Empty;
         try
         {
             rangeLoading = true;
-            rangeResult = await HawalaService.GetCorrespondentRangeAsync(rangeFilter);
+            var periodLabel = periodSelect?.SelectedLabel;
+            var result = await HawalaService.GetCorrespondentRangeAsync(filter, pageNumber, RangePageSize);
+            if (filter.CorrespondentId != CorrespondentId || filter.PeriodId != rangeFilter.PeriodId)
+                return;
+
+            appliedFilter = filter;
+            rangeResult = result;
             amountEpoch++;
-            rangeReportHawalaType = AppDisplayText.HawalaType(rangeFilter.HawalaType);
-            rangeReportDescription = $"{periodSelect?.SelectedLabel} · {GetRangeDescription()}";
+            rangeReportHawalaType = AppDisplayText.HawalaType(filter.HawalaType);
+            var rangeDescription = filter.RangeType == "Date"
+                ? $"{DisplayDates.Date(filter.StartDate!.Value)} تا {DisplayDates.Date(filter.EndDate!.Value)}"
+                : $"{filter.StartNumber} تا {filter.EndNumber}";
+            rangeReportDescription = $"{periodLabel} · {rangeDescription}";
+            rangeReportCurrencyLabel = currencies.FirstOrDefault(currency => currency.Id == filter.OriginalCurrencyId)?.Code
+                ?? "همه ارزها";
         }
         catch (Exception ex)
         {
@@ -330,11 +316,9 @@
 
     private async Task ExportRangePdf()
     {
-        if (rangeResult == null || rangeResult.Hawalas.Count == 0 || correspondent == null)
-        {
-            rangeError = "برای خروجی PDF باید ابتدا محدوده‌ای دارای حواله را نمایش دهید.";
+        if (rangeLoading || rangePdfLoading || rangeResult is not { TotalCount: > 0 } ||
+            appliedFilter == null || correspondent == null)
             return;
-        }
 
         try
         {
@@ -342,7 +326,34 @@
             rangeError = string.Empty;
             var safeCode = string.Concat(correspondent.Code
                 .Where(character => char.IsLetterOrDigit(character) || character is '-' or '_'));
-            var fileName = $"hawala-range-{safeCode}-{DateTime.Now:yyyyMMdd-HHmmss}";
+            var filter = appliedFilter;
+            var result = rangeResult.Hawalas.Count == rangeResult.TotalCount
+                ? rangeResult
+                : await HawalaService.GetCorrespondentRangeAsync(filter);
+            if (filter.CorrespondentId != CorrespondentId || !ReferenceEquals(filter, appliedFilter) || result.TotalCount == 0)
+            {
+                rangePdfLoading = false;
+                return;
+            }
+
+            printResult = result;
+            queuedPrintFileName = $"hawala-range-{safeCode}-{DateTime.Now:yyyyMMdd-HHmmss}";
+        }
+        catch (Exception ex)
+        {
+            rangeError = $"خطا در ایجاد خروجی PDF: {ex.Message}";
+            rangePdfLoading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (queuedPrintFileName is not { } fileName)
+            return;
+
+        queuedPrintFileName = null;
+        try
+        {
             var exported = await JS.TryInvokeUiBooleanAsync("hawalaTools.printPdfElement", "correspondentRangeReport", fileName);
             if (!exported)
                 rangeError = "پنجره خروجی باز نشد. لطفاً اجازه باز شدن پنجره جدید را در مرورگر فعال کنید.";
@@ -353,32 +364,10 @@
         }
         finally
         {
+            printResult = null;
             rangePdfLoading = false;
+            StateHasChanged();
         }
-    }
-
-    private string GetRangeDescription() => rangeFilter.RangeType == "Date"
-        ? $"{DisplayDates.Date(rangeStartDate)} تا {DisplayDates.Date(rangeEndDate)}"
-        : $"{rangeFilter.StartNumber?.ToString() ?? "—"} تا {rangeFilter.EndNumber?.ToString() ?? "—"}";
-
-    private static string GetPaymentLocation(HawalaDto hawala)
-    {
-        if (!string.IsNullOrWhiteSpace(hawala.PaymentLocationName))
-            return hawala.PaymentLocationName;
-        if (!string.IsNullOrWhiteSpace(hawala.PaymentLocationAddress))
-            return hawala.PaymentLocationAddress;
-        if (!string.IsNullOrWhiteSpace(hawala.PaymentLocation))
-            return hawala.PaymentLocation;
-
-        return "—";
-    }
-
-    private static string GetFullName(string? name, string? fatherName)
-    {
-        var parts = new[] { name?.Trim(), fatherName?.Trim() }
-            .Where(part => !string.IsNullOrWhiteSpace(part));
-        var fullName = string.Join(" ", parts);
-        return string.IsNullOrWhiteSpace(fullName) ? "—" : fullName;
     }
 
     private void BackToCorrespondents() => NavigationManager.NavigateTo("/correspondents");

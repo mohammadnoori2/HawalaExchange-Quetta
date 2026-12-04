@@ -213,6 +213,76 @@ public sealed class SettlementConversionPerformanceTests(
     }
 
     [Fact]
+    public async Task Range_pages_keep_full_totals_in_final_currency_and_filter_by_original_currency()
+    {
+        const long firstNumber = 97_100_001;
+        const long usd = 2;
+        const long aed = 4;
+        await using var context = fixture.CreateContext();
+        using var bypass = context.BypassSubscriptionEnforcement();
+        var (correspondent, account) = await CreateCorrespondentAsync(context, "SET-RANGE");
+        correspondent.SettlementCurrencyId = aed;
+        var individuallyConverted = NewHawala(firstNumber, correspondent.Id, usd, 100m);
+        var convertedWithBalance = NewHawala(firstNumber + 1, correspondent.Id, usd, 50m);
+        var originalAed = NewHawala(firstNumber + 2, correspondent.Id, aed, 20m);
+        context.Hawalas.AddRange(individuallyConverted, convertedWithBalance, originalAed);
+        await context.SaveChangesAsync();
+        context.LedgerEntries.AddRange(
+            NewLedger(account.Id, usd, 100m, 0, individuallyConverted.Id),
+            NewLedger(account.Id, usd, 0, 50m, convertedWithBalance.Id),
+            NewLedger(account.Id, aed, 20m, 0, originalAed.Id));
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var settlementService = fixture.CreateSettlementService(context);
+        await settlementService.ConvertHawalasAsync(new ConvertHawalasToSettlementDto
+        {
+            CorrespondentId = correspondent.Id,
+            HawalaIds = [individuallyConverted.Id],
+            HawalaRates = [new() { HawalaId = individuallyConverted.Id, SourceCurrencyId = usd, Rate = 3.67m }]
+        });
+        await settlementService.ConvertBalanceAsync(new ConvertCorrespondentBalanceDto
+        {
+            CorrespondentId = correspondent.Id,
+            Rates = [new() { SourceCurrencyId = usd, Rate = 3.67m }]
+        });
+
+        var service = fixture.CreateService(context);
+        var filter = new CorrespondentHawalaRangeFilterDto
+        {
+            CorrespondentId = correspondent.Id,
+            HawalaType = "HawalaReceive",
+            StartNumber = firstNumber,
+            EndNumber = firstNumber + 2,
+            OriginalCurrencyId = usd
+        };
+        var firstPage = await service.GetCorrespondentRangeAsync(filter, pageNumber: 1, pageSize: 1);
+        var secondPage = await service.GetCorrespondentRangeAsync(filter, pageNumber: 2, pageSize: 1);
+        var completeReport = await service.GetCorrespondentRangeAsync(filter);
+
+        Assert.Equal(individuallyConverted.Id, Assert.Single(firstPage.Hawalas).Id);
+        Assert.Equal(convertedWithBalance.Id, Assert.Single(secondPage.Hawalas).Id);
+        Assert.Equal(2, completeReport.Hawalas.Count);
+        foreach (var result in new[] { firstPage, secondPage, completeReport })
+        {
+            Assert.Equal(2, result.TotalCount);
+            var summary = Assert.Single(result.Summaries);
+            Assert.Equal("AED", summary.CurrencyCode);
+            Assert.Equal(367m, summary.TotalDebit);
+            Assert.Equal(183.50m, summary.TotalCredit);
+        }
+
+        filter.OriginalCurrencyId = aed;
+        var aedRange = await service.GetCorrespondentRangeAsync(filter, pageNumber: 1);
+        Assert.Equal(originalAed.Id, Assert.Single(aedRange.Hawalas).Id);
+        Assert.Equal(1, aedRange.TotalCount);
+        var aedSummary = Assert.Single(aedRange.Summaries);
+        Assert.Equal(aed, aedSummary.CurrencyId);
+        Assert.Equal(20m, aedSummary.TotalDebit);
+        Assert.Equal(0m, aedSummary.TotalCredit);
+    }
+
+    [Fact]
     public async Task Missing_hawala_rate_rolls_back_every_created_record()
     {
         await using var context = fixture.CreateContext();

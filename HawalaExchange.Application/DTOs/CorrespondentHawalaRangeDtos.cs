@@ -11,12 +11,15 @@ public sealed class CorrespondentHawalaRangeFilterDto
     public long? EndNumber { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
+    public long? OriginalCurrencyId { get; set; }
 }
 
 public sealed class CorrespondentHawalaRangeResultDto
 {
     public List<HawalaDto> Hawalas { get; set; } = new();
     public List<CorrespondentHawalaRangeSummaryDto> Summaries { get; set; } = new();
+    public int TotalCount { get; set; }
+    public int PageNumber { get; set; } = 1;
 }
 
 public sealed class CorrespondentHawalaRangeSummaryDto

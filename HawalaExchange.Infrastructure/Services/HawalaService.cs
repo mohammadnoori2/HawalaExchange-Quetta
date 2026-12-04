@@ -2182,7 +2182,7 @@
             };
 
             public async Task<CorrespondentHawalaRangeResultDto> GetCorrespondentRangeAsync(
-                CorrespondentHawalaRangeFilterDto filter)
+                CorrespondentHawalaRangeFilterDto filter, int? pageNumber = null, int pageSize = 25)
             {
                 if (filter.CorrespondentId <= 0)
                     throw new InvalidOperationException("انتخاب نمایندگی الزامی است.");
@@ -2193,19 +2193,13 @@
 
                 var query = _context.Hawalas
                     .AsNoTracking()
-                    .Include(h => h.Correspondent).ThenInclude(c => c!.SettlementCurrency)
-                    .Include(h => h.SettlementConversionLinks).ThenInclude(x => x.Conversion)
-                    .Include(h => h.SettlementConversionItems).ThenInclude(x => x.SourceCurrency)
-                    .Include(h => h.SettlementConversionItems).ThenInclude(x => x.Conversion).ThenInclude(x => x.TargetCurrency)
-                    .Include(h => h.FromCurrency)
-                    .Include(h => h.ToCurrency)
-                    .Include(h => h.CommissionCurrency)
-                    .Include(h => h.AgentCommissionCurrency)
-                    .Include(h => h.PaymentLocation)
                     .Where(h => !h.IsDeleted && h.CorrespondentId == filter.CorrespondentId &&
                                 h.HawalaType == filter.HawalaType);
 
                 query = ApplyHawalaPeriodFilter(query, filter.PeriodId);
+
+                if (filter.OriginalCurrencyId is long currencyId)
+                    query = query.Where(h => h.FromCurrencyId == currencyId);
 
                 if (filter.RangeType == "Number")
                 {
@@ -2235,49 +2229,156 @@
                     throw new InvalidOperationException("نوع محدوده معتبر نیست.");
                 }
 
-                var hawalas = await query
+                IQueryable<Hawala> rows = query
                     .OrderBy(h => h.Number)
                     .ThenBy(h => h.CreatedAt)
+                    .ThenBy(h => h.Id);
+                var result = new CorrespondentHawalaRangeResultDto();
+                if (pageNumber.HasValue)
+                {
+                    pageSize = Math.Clamp(pageSize, 1, 200);
+                    result.TotalCount = await query.CountAsync();
+                    if (result.TotalCount == 0)
+                        return result;
+
+                    var totalPages = (result.TotalCount - 1) / pageSize + 1;
+                    result.PageNumber = Math.Clamp(pageNumber.Value, 1, totalPages);
+                    rows = rows.Skip((result.PageNumber - 1) * pageSize).Take(pageSize);
+                }
+
+                var hawalas = await rows
+                    .AsSplitQuery()
+                    .Include(h => h.Correspondent).ThenInclude(c => c!.SettlementCurrency)
+                    .Include(h => h.SettlementConversionLinks).ThenInclude(x => x.Conversion)
+                    .Include(h => h.SettlementConversionItems).ThenInclude(x => x.SourceCurrency)
+                    .Include(h => h.SettlementConversionItems).ThenInclude(x => x.Conversion).ThenInclude(x => x.TargetCurrency)
+                    .Include(h => h.FromCurrency)
+                    .Include(h => h.ToCurrency)
+                    .Include(h => h.CommissionCurrency)
+                    .Include(h => h.AgentCommissionCurrency)
+                    .Include(h => h.PaymentLocation)
                     .ToListAsync();
 
-                var result = new CorrespondentHawalaRangeResultDto
-                {
-                    Hawalas = _mapper.Map<List<HawalaDto>>(hawalas)
-                };
-
-                if (hawalas.Count == 0)
+                result.Hawalas = _mapper.Map<List<HawalaDto>>(hawalas);
+                if (!pageNumber.HasValue)
+                    result.TotalCount = hawalas.Count;
+                if (result.TotalCount == 0)
                     return result;
 
                 var correspondentAccountId = await _context.Accounts
                     .AsNoTracking()
                     .Where(a => a.CorrespondentId == filter.CorrespondentId)
+                    .OrderBy(a => a.Id)
                     .Select(a => (long?)a.Id)
                     .FirstOrDefaultAsync();
 
                 if (!correspondentAccountId.HasValue)
                     return result;
 
-                var hawalaIds = hawalas.Select(h => h.Id).ToList();
-                var ledgerEntries = await _context.LedgerEntries
+                result.Summaries = await GetCorrespondentRangeSummariesAsync(
+                    query.Select(h => h.Id), correspondentAccountId.Value);
+                return result;
+            }
+
+            private async Task<List<CorrespondentHawalaRangeSummaryDto>> GetCorrespondentRangeSummariesAsync(
+                IQueryable<long> hawalaIds, long accountId)
+            {
+                var ledgerEntries = _context.LedgerEntries
                     .AsNoTracking()
-                    .Include(e => e.Currency)
-                    .Where(e => e.AccountId == correspondentAccountId.Value &&
-                                e.HawalaId.HasValue && hawalaIds.Contains(e.HawalaId.Value))
+                    .Where(e => e.AccountId == accountId &&
+                                e.HawalaId.HasValue && hawalaIds.Contains(e.HawalaId.Value));
+                var hawalaConversions = _context.CorrespondentSettlementConversionHawalaItems
+                    .Where(item => hawalaIds.Contains(item.HawalaId));
+                var balanceConversions =
+                    from entry in ledgerEntries
+                    join link in _context.CorrespondentSettlementConversionHawalas
+                        on entry.HawalaId equals (long?)link.HawalaId
+                    join item in _context.CorrespondentSettlementConversionItems
+                        on new { link.ConversionId, SourceCurrencyId = entry.CurrencyId }
+                        equals new { item.ConversionId, item.SourceCurrencyId }
+                    where item.Conversion.SourceMode == "Account" && item.ExchangeRate > 0 &&
+                          item.SourceCurrencyId != item.Conversion.TargetCurrencyId
+                    select new { Entry = entry, Item = item };
+
+                // A settlement replaces the original postings for that hawala and source currency.
+                var originalPostings = ledgerEntries
+                    .Where(entry => !hawalaConversions.Any(item => item.HawalaId == entry.HawalaId &&
+                                                                  item.SourceCurrencyId == entry.CurrencyId) &&
+                                    !balanceConversions.Any(conversion => conversion.Entry.Id == entry.Id))
+                    .Select(entry => new
+                    {
+                        entry.CurrencyId,
+                        SourceCurrencyId = entry.CurrencyId,
+                        ConversionId = 0L,
+                        Rate = 1m,
+                        Debit = entry.TalabKar,
+                        Credit = entry.BadehKar
+                    });
+                var convertedPostings = hawalaConversions.Select(item => new
+                {
+                    CurrencyId = item.Conversion.TargetCurrencyId,
+                    SourceCurrencyId = item.Conversion.TargetCurrencyId,
+                    ConversionId = 0L,
+                    Rate = 1m,
+                    Debit = item.TargetTalabKar,
+                    Credit = item.TargetBadehKar
+                });
+
+                // Whole-account settlements save their rate per currency, without an amount per hawala.
+                var accountPostings = balanceConversions.Select(conversion => new
+                {
+                    CurrencyId = conversion.Item.Conversion.TargetCurrencyId,
+                    conversion.Item.SourceCurrencyId,
+                    conversion.Item.ConversionId,
+                    Rate = conversion.Item.ExchangeRate,
+                    Debit = conversion.Entry.TalabKar,
+                    Credit = conversion.Entry.BadehKar
+                });
+                var totals = await originalPostings.Concat(convertedPostings).Concat(accountPostings)
+                    .GroupBy(entry => new { entry.CurrencyId, entry.SourceCurrencyId, entry.ConversionId, entry.Rate })
+                    .Select(group => new
+                    {
+                        group.Key.CurrencyId,
+                        group.Key.SourceCurrencyId,
+                        group.Key.Rate,
+                        Debit = group.Sum(entry => entry.Debit),
+                        Credit = group.Sum(entry => entry.Credit)
+                    })
                     .ToListAsync();
 
-                result.Summaries = ledgerEntries
-                    .GroupBy(e => new { e.CurrencyId, CurrencyCode = e.Currency != null ? e.Currency.Code : "N/A" })
+                if (totals.Count == 0)
+                    return [];
+
+                var currencyIds = totals.Select(entry => entry.CurrencyId)
+                    .Concat(totals.Select(entry => entry.SourceCurrencyId)).Distinct().ToList();
+                var currencies = await _context.Currencies.AsNoTracking()
+                    .Where(currency => currencyIds.Contains(currency.Id))
+                    .ToDictionaryAsync(currency => currency.Id);
+
+                return totals.GroupBy(entry => entry.CurrencyId)
                     .Select(group => new CorrespondentHawalaRangeSummaryDto
                     {
-                        CurrencyId = group.Key.CurrencyId,
-                        CurrencyCode = group.Key.CurrencyCode,
-                        TotalDebit = group.Sum(e => e.TalabKar),
-                        TotalCredit = group.Sum(e => e.BadehKar)
+                        CurrencyId = group.Key,
+                        CurrencyCode = currencies.GetValueOrDefault(group.Key)?.Code ?? "N/A",
+                        TotalDebit = group.Sum(entry => ConvertAmount(entry.Debit, entry.SourceCurrencyId, entry.CurrencyId, entry.Rate)),
+                        TotalCredit = group.Sum(entry => ConvertAmount(entry.Credit, entry.SourceCurrencyId, entry.CurrencyId, entry.Rate))
                     })
                     .OrderBy(summary => summary.CurrencyCode)
                     .ToList();
 
-                return result;
+                decimal ConvertAmount(decimal amount, long sourceCurrencyId, long targetCurrencyId, decimal rate)
+                {
+                    if (amount == 0 || sourceCurrencyId == targetCurrencyId)
+                        return amount;
+
+                    var source = currencies[sourceCurrencyId];
+                    var target = currencies[targetCurrencyId];
+                    var converted = CurrencyQuotationCalculator.ConvertFromAmount(
+                        source.Id, source.Code, source.QuotationPriority, amount,
+                        target.Id, target.Code, target.QuotationPriority, rate);
+                    return decimal.Round(converted.ToAmount, Math.Clamp(target.DecimalPlaces, 0, 4),
+                        MidpointRounding.AwayFromZero);
+                }
             }
 
             public async Task<HawalaDto> MarkAsPaidAsync(long id, PayHawalaDto payment)

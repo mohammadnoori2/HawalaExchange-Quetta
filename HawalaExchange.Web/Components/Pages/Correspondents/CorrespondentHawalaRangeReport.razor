@@ -1,0 +1,155 @@
+@using HawalaExchange.Application.DTOs
+
+<div class="range-report-heading">
+    <h5>گزارش محدوده حواله‌های نمایندگی</h5>
+    <div class="range-report-facts">
+        <span><strong>نمایندگی:</strong> @Correspondent.Name</span>
+        <span><strong>کد:</strong> @Correspondent.Code</span>
+        <span><strong>نوع حواله:</strong> @HawalaType</span>
+        <span><strong>محدوده:</strong> @Description</span>
+        <span><strong>ارز اصلی:</strong> @OriginalCurrencyLabel</span>
+    </div>
+</div>
+
+<h6 class="fw-bold mb-2">خلاصه حساب در محدوده</h6>
+<div class="table-responsive">
+    <GlobalDataGrid @key="Result" EnableSorting="Interactive" class="table table-sm table-bordered align-middle mb-0">
+        <thead>
+            <tr>
+                <th>ارز نهایی</th>
+                <th>مجموع بدهکار</th>
+                <th>مجموع طلبکار</th>
+                <th>بیلانس محدوده</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Result.Summaries.Count == 0)
+            {
+                <tr><td colspan="4" class="text-center text-muted">برای این محدوده رکورد حساب نمایندگی وجود ندارد.</td></tr>
+            }
+            else
+            {
+                @foreach (var summary in Result.Summaries)
+                {
+                    <tr>
+                        <td class="fw-bold"><CurrencyBadge Code="@summary.CurrencyCode" /></td>
+                        <td class="text-danger fw-bold" dir="ltr">@MoneyFormatHelper.Format(summary.TotalDebit)</td>
+                        <td class="text-success fw-bold" dir="ltr">@MoneyFormatHelper.Format(summary.TotalCredit)</td>
+                        <td class="fw-bold @(summary.Balance < 0 ? "text-danger" : "text-primary")" dir="ltr">@MoneyFormatHelper.Format(summary.Balance)</td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </GlobalDataGrid>
+</div>
+
+<div class="table-responsive mt-3 mb-3">
+    @if (Interactive)
+    {
+        <SelectedRecordsToolbar ScopeId="@SelectionScopeId" EnableAmountSummary="true" AmountEpoch="@AmountEpoch"
+                                VisibleIds="@Result.Hawalas.Select(hawala => hawala.Id)"
+                                ResetKey="@Correspondent.Id.ToString()" />
+    }
+    <GlobalDataGrid @key="Result" id="@(Interactive ? SelectionScopeId : null)" EnableSorting="Interactive"
+                    class="table table-sm table-hover align-middle hawala-range-table">
+        <thead>
+            <tr>
+                @if (Interactive)
+                {
+                    <RecordSelectionHeader />
+                }
+                <th>#</th>
+                <th>نمبر مسلسل</th>
+                <th>تاریخ</th>
+                <th>فرستنده</th>
+                <th>گیرنده</th>
+                <th>محل پرداخت</th>
+                <th>مبلغ</th>
+                <th>ارز</th>
+                <th>کارمزد</th>
+                <th>ارز کارمزد</th>
+                <th>کارمزد نمایندگی</th>
+                <th>ارز کارمزد نمایندگی</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Result.Hawalas.Count == 0)
+            {
+                <tr><td colspan="@(Interactive ? 13 : 12)" class="text-center text-muted py-3">در این محدوده حواله‌ای یافت نشد.</td></tr>
+            }
+            else
+            {
+                var reportIndex = FirstRowNumber;
+                @foreach (var hawala in Result.Hawalas)
+                {
+                    <tr>
+                        @if (Interactive)
+                        {
+                            <RecordSelectionCell RecordId="@hawala.Id" />
+                        }
+                        <td>@reportIndex</td>
+                        <td class="fw-bold">@hawala.Number</td>
+                        <td><AppDateTime Value="@hawala.CreatedAt" /></td>
+                        <td>@GetFullName(hawala.SenderName, hawala.SenderFatherName)</td>
+                        <td>@GetFullName(hawala.ReceiverName, hawala.ReceiverFatherName)</td>
+                        <td>
+                            @if (Interactive)
+                            {
+                                <RecordDetailsLink Kind="PaymentLocation" Id="hawala.PaymentLocationId" Text="@GetPaymentLocation(hawala)" />
+                            }
+                            else
+                            {
+                                @GetPaymentLocation(hawala)
+                            }
+                        </td>
+                        <td class="fw-bold" dir="ltr">@MoneyFormatHelper.Format(hawala.FromAmount)</td>
+                        <td><CurrencyBadge Code="@hawala.FromCurrencyCode" /></td>
+                        <td dir="ltr">@(hawala.CommissionAmount.HasValue ? MoneyFormatHelper.Format(hawala.CommissionAmount.Value) : "—")</td>
+                        <td>@(hawala.CommissionCurrencyCode ?? "—")</td>
+                        <td dir="ltr">@(hawala.AgentCommissionAmount.HasValue ? MoneyFormatHelper.Format(hawala.AgentCommissionAmount.Value) : "—")</td>
+                        <td>@(hawala.AgentCommissionCurrencyCode ?? "—")</td>
+                    </tr>
+                    reportIndex++;
+                }
+            }
+        </tbody>
+    </GlobalDataGrid>
+    @if (Interactive)
+    {
+        <TableBottomScrollbar @key="(Result, nameof(TableBottomScrollbar))" TableId="@SelectionScopeId" />
+        <RecordAmountStatus ScopeId="@SelectionScopeId" />
+    }
+</div>
+
+@code {
+    private const string SelectionScopeId = "range-record-selection";
+
+    [Parameter, EditorRequired] public CorrespondentDto Correspondent { get; set; } = default!;
+    [Parameter, EditorRequired] public CorrespondentHawalaRangeResultDto Result { get; set; } = default!;
+    [Parameter, EditorRequired] public string HawalaType { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string OriginalCurrencyLabel { get; set; } = string.Empty;
+    [Parameter] public int FirstRowNumber { get; set; } = 1;
+    [Parameter] public bool Interactive { get; set; }
+    [Parameter] public string AmountEpoch { get; set; } = string.Empty;
+
+    private static string GetPaymentLocation(HawalaDto hawala)
+    {
+        if (!string.IsNullOrWhiteSpace(hawala.PaymentLocationName))
+            return hawala.PaymentLocationName;
+        if (!string.IsNullOrWhiteSpace(hawala.PaymentLocationAddress))
+            return hawala.PaymentLocationAddress;
+        if (!string.IsNullOrWhiteSpace(hawala.PaymentLocation))
+            return hawala.PaymentLocation;
+
+        return "—";
+    }
+
+    private static string GetFullName(string? name, string? fatherName)
+    {
+        var parts = new[] { name?.Trim(), fatherName?.Trim() }
+            .Where(part => !string.IsNullOrWhiteSpace(part));
+        var fullName = string.Join(" ", parts);
+        return string.IsNullOrWhiteSpace(fullName) ? "—" : fullName;
+    }
+}

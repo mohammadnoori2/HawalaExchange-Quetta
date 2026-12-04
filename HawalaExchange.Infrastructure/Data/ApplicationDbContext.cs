@@ -2044,6 +2044,9 @@ namespace HawalaExchange.Infrastructure.Data
         // ==========================================
         private static void ConfigureLedgerConstraints(ModelBuilder modelBuilder)
         {
+            // SQL Server rejects the direct OUTPUT clause when the ledger balance trigger is enabled.
+            modelBuilder.Entity<LedgerEntry>().ToTable(table => table.UseSqlOutputClause(false));
+
             modelBuilder.Entity<LedgerEntry>()
                 .HasCheckConstraint("CK_LedgerEntries_TalabKar_NonNegative", "[TalabKar] >= 0");
 

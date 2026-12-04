@@ -202,7 +202,7 @@
                                     <td>@FormatDate(period.PeriodFrom) تا @FormatDate(period.PeriodTo)</td>
                                     <td>@period.HawalaCount</td>
                                     <td>@period.Balances.Count</td>
-                                    <td><button class="btn btn-sm btn-outline-primary" @onclick="() => Open(period.Id)">مشاهده جزئیات</button></td>
+                                    <td><button data-row-details="true" class="btn btn-sm btn-outline-primary" @onclick="() => Open(period.Id)">مشاهده جزئیات</button></td>
                                 </tr>
                             }
                         </tbody>

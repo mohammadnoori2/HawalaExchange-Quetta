@@ -21,7 +21,7 @@
             </PageHeaderStats>
         </Stats>
         <Actions>
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> ارز جدید
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -118,7 +118,7 @@
                                 <tr>
                                     <td><span class="fw-bold text-muted">@rowIndex</span></td>
                                     <td>
-                                        <RecordDetailsLink Kind="Currency" Id="currency.Id" Text="@currency.Name" Class="fw-semibold" />
+                                        <RecordDetailsLink Kind="Currency" Id="currency.Id" RowDetails="true" Text="@currency.Name" Class="fw-semibold" />
                                         <CurrencyBadge Code="@currency.Code" />
                                     </td>
                                     <td>

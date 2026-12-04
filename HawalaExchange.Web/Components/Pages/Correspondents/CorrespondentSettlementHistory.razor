@@ -48,7 +48,7 @@ else
         @foreach(var item in history.Where(x=>Matches($"{x.ConversionId} {x.UserName} {x.Note} {string.Join(" ",x.Items.Select(i=>i.SourceCurrencyCode))}")))
         {<tr><td>@item.ConversionId</td><td>@DisplayDates.DateTime(item.CreatedAt.ToLocalTime())</td><td>@string.Join("، ",item.Items.Select(x=>x.RateDate).Distinct().Select(x=>DisplayDates.Date(x)))</td><td>@item.UserName</td><td>@item.HawalaCount</td>
             <td>@foreach(var total in item.Items.GroupBy(x=>new{x.SourceCurrencyCode,x.ExchangeRate})){<div dir="ltr">@Money(total.Sum(x=>x.SourceAmount)) <CurrencyBadge Code="@total.Key.SourceCurrencyCode" /> → @Money(total.Sum(x=>x.TargetAmount)) <CurrencyBadge Code="@item.TargetCurrencyCode" /> (@Rate(total.Key.ExchangeRate))</div>}</td>
-            <td>@Status(item.Status)</td><td><button class="btn btn-sm btn-outline-primary" @onclick="()=>DetailsAsync(item.ConversionId)">جزئیات</button></td></tr>}
+            <td>@Status(item.Status)</td><td><button data-row-details="true" class="btn btn-sm btn-outline-primary" @onclick="()=>DetailsAsync(item.ConversionId)">جزئیات</button></td></tr>}
     </tbody></GlobalDataGrid></div>
     <div class="d-flex gap-2 align-items-center mt-2"><button class="btn btn-outline-secondary" disabled="@(page<=1)" @onclick="PreviousAsync">قبلی</button><span>صفحه @(page)</span><button class="btn btn-outline-secondary" disabled="@(history.Count<20)" @onclick="NextAsync">بعدی</button></div>
 }

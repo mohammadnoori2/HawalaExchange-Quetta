@@ -16,7 +16,7 @@
             @if(ManagedTenantId.HasValue){<h2 class="h6 mb-0">فاکتورها و پرداخت‌های همین صرافی</h2>}else{<h1 class="page-title">فاکتورها و پرداخت‌ها</h1>}
             @if(!ManagedTenantId.HasValue){<span class="page-subtitle">درآمد دوره‌ای، مطالبات، فاکتورها و پرداخت‌های اشتراک</span>}
         </div>
-        <button class="btn-modern btn-primary-modern" @onclick="OpenCreate"><i class="bi bi-plus-circle"></i> فاکتور جدید</button>
+        <button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern" @onclick="OpenCreate"><i class="bi bi-plus-circle"></i> فاکتور جدید</button>
     </div>
 
     @if (!string.IsNullOrWhiteSpace(message)) { <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div> }
@@ -51,7 +51,7 @@
                 @if (!VisibleInvoices.Any()) { <tr><td colspan="10" class="text-center py-5 text-muted">فاکتوری یافت نشد.</td></tr> }
                 @foreach (var invoice in VisibleInvoices)
                 {
-                    <tr><td data-platform-row-number>@((++platformRow1).ToString(System.Globalization.CultureInfo.InvariantCulture))</td><td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" href="/platform/invoices/@invoice.Id"><i class="bi bi-eye"></i></a>@if (invoice.Balance > 0 && invoice.Status is not SubscriptionInvoiceStatus.Cancelled) { <button class="btn btn-sm btn-outline-success ms-1" @onclick="() => OpenPayment(invoice)"><i class="bi bi-cash"></i></button> }</td><td class="fw-bold">@invoice.InvoiceNumber</td><td><div>@invoice.TenantName</div><small class="text-muted">@invoice.PlanName</small></td><td>@Date(invoice.IssuedAt)</td><td>@Date(invoice.DueAt)</td><td>@Money(invoice.TotalAmount, invoice.CurrencyCode)</td><td>@Money(invoice.PaidAmount, invoice.CurrencyCode)</td><td>@Money(invoice.Balance, invoice.CurrencyCode)</td><td><span class="badge-modern @StatusBadge(invoice.Status)">@StatusText(invoice.Status)</span></td></tr>
+                    <tr><td data-platform-row-number>@((++platformRow1).ToString(System.Globalization.CultureInfo.InvariantCulture))</td><td class="text-nowrap"><a data-row-details="true" class="btn btn-sm btn-outline-primary" href="/platform/invoices/@invoice.Id"><i class="bi bi-eye"></i></a>@if (invoice.Balance > 0 && invoice.Status is not SubscriptionInvoiceStatus.Cancelled) { <button class="btn btn-sm btn-outline-success ms-1" @onclick="() => OpenPayment(invoice)"><i class="bi bi-cash"></i></button> }</td><td class="fw-bold">@invoice.InvoiceNumber</td><td><div>@invoice.TenantName</div><small class="text-muted">@invoice.PlanName</small></td><td>@Date(invoice.IssuedAt)</td><td>@Date(invoice.DueAt)</td><td>@Money(invoice.TotalAmount, invoice.CurrencyCode)</td><td>@Money(invoice.PaidAmount, invoice.CurrencyCode)</td><td>@Money(invoice.Balance, invoice.CurrencyCode)</td><td><span class="badge-modern @StatusBadge(invoice.Status)">@StatusText(invoice.Status)</span></td></tr>
                 }
             </tbody>
         </GlobalDataGrid></div></div>

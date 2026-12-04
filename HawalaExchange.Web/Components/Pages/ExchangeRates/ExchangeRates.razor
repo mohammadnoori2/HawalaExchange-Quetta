@@ -22,7 +22,7 @@
             </PageHeaderStats>
         </Stats>
         <Actions>
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> نرخ جدید
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />

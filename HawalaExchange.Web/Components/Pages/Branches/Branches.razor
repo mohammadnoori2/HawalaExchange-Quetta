@@ -25,7 +25,7 @@
             <ArchiveViewToggle @bind-ShowArchived="showArchived"
                                ArchivedCount="@branches.Count(b => b.IsArchived)"
                                @bind-ShowArchived:after="ArchiveViewChanged" />
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> شعبه جدید
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -121,7 +121,7 @@
                                 <tr class="@(branch.IsArchived ? "table-row-archived" : "")">
                                     <td><span class="fw-bold text-muted">@rowIndex</span></td>
                                     <td>
-                                        <RecordDetailsLink Kind="Branch" Id="branch.Id" Text="@branch.Name" Class="fw-semibold" />
+                                        <RecordDetailsLink Kind="Branch" Id="branch.Id" RowDetails="true" Text="@branch.Name" Class="fw-semibold" />
                                     </td>
                                     <td>
                                         <span class="phone-number">@branch.PhoneNumber</span>

@@ -32,7 +32,7 @@
             <ArchiveViewToggle @bind-ShowArchived="showArchived"
                                ArchivedCount="@accounts.Count(a => a.IsArchived)"
                                @bind-ShowArchived:after="ArchiveViewChanged" />
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> حساب جدید
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -152,7 +152,7 @@
                                 <tr class="@(account.IsArchived ? "table-row-archived" : "")">
                                     <td><span class="fw-bold text-muted">@rowIndex</span></td>
                                     <td>
-                                        <RecordDetailsLink Kind="Account" Id="account.Id" Text="@account.AccountName" Class="fw-semibold" />
+                                        <RecordDetailsLink Kind="Account" Id="account.Id" RowDetails="true" Text="@account.AccountName" Class="fw-semibold" />
                                     </td>
                                     <td>
                                         <span class="badge-modern @GetAccountTypeBadge(account.AccountType)">

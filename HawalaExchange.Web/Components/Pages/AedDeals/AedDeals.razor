@@ -27,7 +27,7 @@
                     <i class="bi bi-arrow-right"></i> بازگشت به نمایندگی
                 </button>
             }
-            <PermissionAction Actions="Create"><button class="btn btn-primary" disabled="@(CreateDisabledReason is not null)" title="@CreateDisabledReason" @onclick="OpenCreate">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn btn-primary" disabled="@(CreateDisabledReason is not null)" title="@CreateDisabledReason" @onclick="OpenCreate">
                 <i class="bi bi-plus-lg"></i> معامله جدید
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -118,7 +118,7 @@
                                         {
                                             <PermissionAction Actions="Edit" Module="AedDeals"><button class="btn btn-sm btn-success" @onclick="() => OpenConvert(deal)">تبدیل</button></PermissionAction>
                                         }
-                                        <button class="btn btn-sm btn-outline-primary" @onclick="() => ToggleDetails(deal.Id)">جزئیات</button>
+                                        <button data-row-details="true" class="btn btn-sm btn-outline-primary" @onclick="() => ToggleDetails(deal.Id)">جزئیات</button>
                                         @if (deal.Status != "Cancelled" && !deal.Conversions.Any(x => x.Status == "Posted"))
                                         {
                                             <PermissionAction Actions="Delete"><button class="btn btn-sm btn-outline-danger" @onclick="() => OpenCancel(deal)">لغو</button></PermissionAction>

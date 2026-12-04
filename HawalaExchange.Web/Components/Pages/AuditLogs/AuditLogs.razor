@@ -139,7 +139,7 @@
                                     <td><AppDateTime Value="@log.CreatedAt" /></td>
                                     <td class="text-center operation-cell">
                                         <AppActionMenu AriaLabel="@($"عملیات لاگ {log.Id}")">
-                                            <button type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewLog(log)">
+                                            <button data-row-details="true" type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewLog(log)">
                                                 <i class="bi bi-eye text-primary"></i> مشاهده جزئیات
                                             </button>
                                         </AppActionMenu>

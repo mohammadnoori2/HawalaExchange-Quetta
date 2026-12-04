@@ -27,7 +27,7 @@
             <PageHeaderStat Label="لغو" Value="@(transactions?.Count(t => t.Status == "Cancel") ?? 0)" Icon="bi-x-circle" Tone="danger" />
         </PageHeaderStats>
         <div class="page-actions">
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> تراکنش جدید
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -193,7 +193,7 @@
                                     <td><AppDateTime Value="@transaction.CreatedAt" /></td>
                                     <td>
                                         <div class="action-group justify-content-center">
-                                            <button class="action-btn action-btn-view" @onclick="() => ViewTransaction(transaction.Id)" title="مشاهده">
+                                            <button data-row-details="true" class="action-btn action-btn-view" @onclick="() => ViewTransaction(transaction.Id)" title="مشاهده">
                                                 <i class="bi bi-eye"></i>
                                             </button>
                                             @if (!transaction.IsLedgerPosting && transaction.Status == "Pending")

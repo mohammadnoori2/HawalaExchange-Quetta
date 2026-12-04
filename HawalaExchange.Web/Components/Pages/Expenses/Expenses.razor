@@ -31,7 +31,7 @@
             <PageHeaderStat Label="مجموع" Value="@(MoneyFormatHelper.Format(filteredExpenses.Sum(e => e.Amount)))" Icon="bi-coin" Tone="warning" />
         </PageHeaderStats>
         <div class="page-actions">
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="OpenCreateModal">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="OpenCreateModal">
                 <i class="bi bi-plus-circle"></i>
                 مصرف جدید
             </button></PermissionAction>
@@ -214,7 +214,7 @@
                                     <td class="text-center operation-cell">
                                         <AppActionMenu AriaLabel="@($"عملیات مصرف {expense.Title}")">
                                             <PermissionAction Actions="Export"><button type="button" class="operation-menu-item" role="menuitem" @onclick="() => OpenFinancialReceiptAsync(expense.Id)"><i class="bi bi-printer"></i> چاپ رسید</button></PermissionAction>
-                                            <button type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewExpense(expense.Id)">
+                                            <button data-row-details="true" type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewExpense(expense.Id)">
                                                 <i class="bi bi-eye text-primary"></i>
                                                 مشاهده
                                             </button>

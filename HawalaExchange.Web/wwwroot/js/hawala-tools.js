@@ -14,7 +14,7 @@ document.addEventListener("click", function (event) {
     window.hawalaTools.printElement(id, 72, true);
 }, true);
 
-function positionHawalaOperationMenu(button, menu) {
+function positionHawalaOperationMenu(button, menu, point) {
     const viewportGap = 8;
     const buttonGap = 6;
 
@@ -25,8 +25,8 @@ function positionHawalaOperationMenu(button, menu) {
     const buttonRect = button.getBoundingClientRect();
     const menuRect = menu.getBoundingClientRect();
 
-    let top = buttonRect.bottom + buttonGap;
-    const topWhenOpenedUpward = buttonRect.top - menuRect.height - buttonGap;
+    let top = point ? point.y : buttonRect.bottom + buttonGap;
+    const topWhenOpenedUpward = (point ? point.y : buttonRect.top - buttonGap) - menuRect.height;
 
     if (top + menuRect.height > window.innerHeight - viewportGap && topWhenOpenedUpward >= viewportGap) {
         top = topWhenOpenedUpward;
@@ -37,7 +37,7 @@ function positionHawalaOperationMenu(button, menu) {
         Math.min(top, window.innerHeight - menuRect.height - viewportGap)
     );
 
-    let left = buttonRect.right - menuRect.width;
+    let left = (point ? point.x : buttonRect.right) - menuRect.width;
     left = Math.max(
         viewportGap,
         Math.min(left, window.innerWidth - menuRect.width - viewportGap)
@@ -89,6 +89,98 @@ document.addEventListener("click", event => {
         closeHawalaOperationMenuFromBrowser(activeHawalaOperationMenu);
     }
 }, true);
+
+const operationMenuTrigger = "[data-operation-menu-toggle]";
+const operationMenuHeader = "header, .page-header, .account-view-page-header, .modal-header";
+const modalDialog = ".modal, dialog[open], [role='dialog'][aria-modal='true']";
+const rowControl = "a, button, label, summary, [role='button'], [role='link'], .record-selection-cell";
+const editableControl = "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']";
+const disabledAction = ":disabled, [aria-disabled='true'], .disabled";
+const createShortcut = '[aria-keyshortcuts="Alt+N"]';
+
+function findOwnedAction(container, actionSelector, ownerSelector) {
+    return [...container.querySelectorAll(actionSelector)].find(action =>
+        action.closest(ownerSelector) === container && !action.matches(disabledAction));
+}
+
+function findContextMenuTrigger(target, point) {
+    if (target.closest(`${editableControl}, .operation-menu`)) return;
+
+    const row = target.closest("tr");
+    if (row) return findOwnedAction(row, operationMenuTrigger, "tr");
+
+    const header = target.closest(operationMenuHeader);
+    const headerTrigger = header && findOwnedAction(header, operationMenuTrigger, operationMenuHeader);
+    if (headerTrigger || !point || target.closest(modalDialog)) return headerTrigger;
+
+    const page = target.closest("[data-page-operation-menu]");
+    const anchor = page?.querySelector("[data-page-operation-menu-anchor]");
+    if (!anchor) return;
+
+    const boundary = page.querySelector("[data-page-operation-menu-boundary]");
+    if (boundary && point.y >= boundary.getBoundingClientRect().top) return;
+
+    return findOwnedAction(anchor, operationMenuTrigger, operationMenuHeader);
+}
+
+document.addEventListener("contextmenu", event => {
+    if (!(event.target instanceof Element)) return;
+    const point = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
+    const trigger = findContextMenuTrigger(event.target, point);
+    if (!trigger) return;
+
+    event.preventDefault();
+    window.hawalaTools.openOperationMenu(trigger.id, trigger.dataset.operationMenuToggle, null, point);
+});
+
+document.addEventListener("dblclick", event => {
+    if (event.button !== 0 || !(event.target instanceof Element) ||
+        event.target.closest(`${rowControl}, ${editableControl}, .operation-menu`)) return;
+
+    const row = event.target.closest("tbody tr");
+    const details = row && findOwnedAction(row, "[data-row-details]", "tr");
+    if (!details) return;
+
+    event.preventDefault();
+    details.click();
+});
+
+function isVisibleShortcutElement(element) {
+    return element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
+}
+
+document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.repeat || event.isComposing || !(event.target instanceof Element)) return;
+
+    if (!event.altKey && !event.ctrlKey && !event.metaKey &&
+        (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+        const trigger = findContextMenuTrigger(event.target);
+        if (!trigger) return;
+
+        event.preventDefault();
+        const menuId = trigger.dataset.operationMenuToggle;
+        window.hawalaTools.openOperationMenu(trigger.id, menuId, null, null);
+        const menu = document.getElementById(menuId);
+        const firstAction = [...(menu?.querySelectorAll("button, a[href]") ?? [])].find(action =>
+            !action.matches(disabledAction) && isVisibleShortcutElement(action));
+        firstAction?.focus();
+        return;
+    }
+
+    if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey ||
+        (event.code !== "KeyN" && event.key.toLowerCase() !== "n") ||
+        event.target.closest(editableControl)) return;
+
+    if ([...document.querySelectorAll(modalDialog)].some(isVisibleShortcutElement)) return;
+
+    const button = [...document.querySelectorAll(createShortcut)].find(action =>
+        !action.matches(disabledAction) && !action.closest("[inert]") && isVisibleShortcutElement(action));
+    if (!button) return;
+
+    event.preventDefault();
+    if (activeHawalaOperationMenu) closeHawalaOperationMenuFromBrowser(activeHawalaOperationMenu);
+    button.click();
+});
 
 function getActionMenuStorageKey(preferenceKey) {
     return `hawala:action-menu:${preferenceKey}`;
@@ -223,7 +315,7 @@ function syncOperationMenuQuickActions(menuId, quickHostId, preferenceKey, defau
 
     tidyActionMenuDividers(menu);
     if (activeHawalaOperationMenu?.menu === menu) {
-        positionHawalaOperationMenu(activeHawalaOperationMenu.button, menu);
+        positionHawalaOperationMenu(activeHawalaOperationMenu.button, menu, activeHawalaOperationMenu.point);
     }
 }
 
@@ -309,7 +401,7 @@ window.hawalaTools = {
         }
     },
 
-    openOperationMenu: function (buttonId, menuId, dotNetReference) {
+    openOperationMenu: function (buttonId, menuId, dotNetReference, point) {
         if (activeHawalaOperationMenu && activeHawalaOperationMenu.menuId !== menuId) {
             closeHawalaOperationMenuFromBrowser(activeHawalaOperationMenu);
         }
@@ -325,7 +417,8 @@ window.hawalaTools = {
         button.setAttribute("aria-expanded", "true");
         if (activeHawalaOperationMenu?.menuId === menuId) {
             if (dotNetReference) activeHawalaOperationMenu.dotNetReference = dotNetReference;
-            positionHawalaOperationMenu(button, menu);
+            if (point !== undefined) activeHawalaOperationMenu.point = point;
+            positionHawalaOperationMenu(button, menu, activeHawalaOperationMenu.point);
             return;
         }
 
@@ -334,6 +427,7 @@ window.hawalaTools = {
             menu,
             menuId,
             dotNetReference,
+            point,
             onPointerDown: null,
             onKeyDown: null,
             onScroll: null,
@@ -356,7 +450,7 @@ window.hawalaTools = {
             closeHawalaOperationMenuFromBrowser(state);
         };
         state.onResize = function () {
-            positionHawalaOperationMenu(button, menu);
+            positionHawalaOperationMenu(button, menu, state.point);
         };
 
         activeHawalaOperationMenu = state;
@@ -364,7 +458,7 @@ window.hawalaTools = {
             if (!button.isConnected || !menu.isConnected) closeHawalaOperationMenuFromBrowser(state);
         });
         state.detachObserver.observe(document.body, { childList: true, subtree: true });
-        positionHawalaOperationMenu(button, menu);
+        positionHawalaOperationMenu(button, menu, state.point);
 
         document.addEventListener("pointerdown", state.onPointerDown, true);
         document.addEventListener("keydown", state.onKeyDown, true);

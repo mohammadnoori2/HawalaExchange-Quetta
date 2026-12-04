@@ -7,6 +7,7 @@
 @if (RecordDetailsRoutes.Get(Kind, Id) is { } href && !string.IsNullOrWhiteSpace(Text))
 {
     <a href="@href" class="record-details-link @Class" title="@($"مشاهده {Text}")"
+       data-row-details="@(RowDetails ? "true" : null)"
        @onclick:stopPropagation="true">@Text</a>
 }
 else
@@ -19,4 +20,5 @@ else
     [Parameter] public long? Id { get; set; }
     [Parameter] public string? Text { get; set; }
     [Parameter] public string? Class { get; set; }
+    [Parameter] public bool RowDetails { get; set; }
 }

@@ -21,7 +21,7 @@
             </PageHeaderStats>
         </Stats>
         <Actions>
-            <button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> محل جدید
             </button>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -122,7 +122,7 @@
                             {
                                 <tr>
                                     <td>@rowIndex</td>
-                                    <td><RecordDetailsLink Kind="PaymentLocation" Id="location.Id" Text="@location.Name" Class="fw-bold" /></td>
+                                    <td><RecordDetailsLink Kind="PaymentLocation" Id="location.Id" RowDetails="true" Text="@location.Name" Class="fw-bold" /></td>
                                     <td>@(location.Aliases.Count == 0 ? "-" : string.Join("، ", location.Aliases))</td>
                                     <td>@location.Address</td>
                                     <td>@location.Phone</td>

@@ -31,7 +31,7 @@
             <ArchiveViewToggle @bind-ShowArchived="showArchived"
                                ArchivedCount="@activeTypeCustomers.Count(c => c.IsArchived)"
                                @bind-ShowArchived:after="ArchiveViewChanged" />
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> @(IsRegisteredReceiverTab ? "گیرنده جدید" : "مشتری جدید")
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -144,7 +144,7 @@
                                 <tr class="@(customer.IsArchived ? "table-row-archived" : "")">
                                     <td><span class="fw-bold text-muted">@rowIndex</span></td>
                                     <td>
-                                        <RecordDetailsLink Kind="Customer" Id="customer.Id" Text="@customer.FullName" Class="fw-semibold" />
+                                        <RecordDetailsLink Kind="Customer" Id="customer.Id" RowDetails="true" Text="@customer.FullName" Class="fw-semibold" />
                                     </td>
                                     <td>@(customer.FatherName ?? "—")</td>
                                     <td>

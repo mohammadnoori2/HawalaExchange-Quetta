@@ -24,7 +24,7 @@
             <PageHeaderStat Label="ارزها" Value="@(ledgerEntries.Select(e => e.CurrencyCode).Distinct().Count())" Icon="bi-currency-exchange" Tone="info" />
         </PageHeaderStats>
         <div class="page-actions">
-            <button class="btn-modern btn-info-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <button aria-keyshortcuts="Alt+N" class="btn-modern btn-info-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> ثبت جدید
             </button>
             <button class="btn-modern btn-success-modern btn-rounded" @onclick="() => ExportToExcel()">
@@ -207,7 +207,7 @@
                                     </td>
                                     <td class="text-center operation-cell">
                                         <AppActionMenu AriaLabel="@($"عملیات دفتر کل {entry.Id}")">
-                                            <button type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewEntry(entry.Id)">
+                                            <button data-row-details="true" type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewEntry(entry.Id)">
                                                 <i class="bi bi-eye text-primary"></i>
                                                 مشاهده جزئیات
                                             </button>

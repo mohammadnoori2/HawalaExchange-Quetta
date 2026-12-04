@@ -64,7 +64,7 @@ else
         </div>
     </div>
         <div class="page-actions platform-list-toolbar">
-            <button class="btn-modern btn-primary-modern" @onclick="OpenCreate"><i class="bi bi-plus-circle"></i> صرافی جدید</button>
+            <button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern" @onclick="OpenCreate"><i class="bi bi-plus-circle"></i> صرافی جدید</button>
             <ArchiveViewToggle @bind-ShowArchived="showArchived" @bind-ShowArchived:after="PersistFilters"
                                ArchivedCount="@tenants.Count(x => x.IsArchived)" />
         </div>

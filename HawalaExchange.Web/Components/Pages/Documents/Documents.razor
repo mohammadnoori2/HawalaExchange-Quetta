@@ -26,7 +26,7 @@
             <PageHeaderStat Label="امروز" Value="@(documents?.Count(d => d.UploadedAt.Date == DateTime.Today) ?? 0)" Icon="bi-clock-history" Tone="warning" />
         </PageHeaderStats>
         <div class="page-actions">
-            <button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenUploadModal()">
+            <button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenUploadModal()">
                 <i class="bi bi-cloud-arrow-up"></i> آپلود سند جدید
             </button>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -152,7 +152,7 @@
                                     <td><AppDateTime Value="@doc.UploadedAt" /></td>
                                     <td>
                                         <div class="action-group justify-content-center">
-                                            <button class="action-btn action-btn-view" @onclick="() => ViewDocument(doc.Id)" title="مشاهده">
+                                            <button data-row-details="true" class="action-btn action-btn-view" @onclick="() => ViewDocument(doc.Id)" title="مشاهده">
                                                 <i class="bi bi-eye"></i>
                                             </button>
                                             <PermissionAction Actions="Export"><button class="action-btn action-btn-print" @onclick="() => DownloadDocument(doc.Id)" title="دانلود">

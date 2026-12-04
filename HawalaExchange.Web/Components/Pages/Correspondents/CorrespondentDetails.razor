@@ -13,7 +13,7 @@
 
 <PageTitle>@(correspondent == null ? "مشاهده نمایندگی" : correspondent.Name)</PageTitle>
 
-<div class="page-wrapper correspondent-details-page">
+<div class="page-wrapper correspondent-details-page" data-page-operation-menu="true">
     @if (isLoading)
     {
         <div class="correspondent-page-state">
@@ -46,7 +46,7 @@
             </div>
         }
 
-        <header class="correspondent-page-header">
+        <header class="correspondent-page-header" data-page-operation-menu-anchor="true">
             <div class="correspondent-title">
                 <h5>مشاهده نمایندگی</h5>
                 <span>@correspondent.Name · @correspondent.Code</span>

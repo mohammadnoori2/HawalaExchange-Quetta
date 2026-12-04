@@ -35,7 +35,7 @@
             <PageHeaderStat Label="فروش" Value="@(MoneyFormatHelper.Format(filteredExchanges.Sum(x => x.FromAmount)))" Icon="bi-arrow-up-circle" Tone="warning" />
         </PageHeaderStats>
         <div class="page-actions">
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="OpenCreateModal">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="OpenCreateModal">
                 <i class="bi bi-plus-circle"></i>
                 تبدیل جدید
             </button></PermissionAction>
@@ -273,7 +273,7 @@
                                     <td class="text-center operation-cell">
                                         <AppActionMenu AriaLabel="@($"عملیات تبدیل پول {item.Id}")">
                                             <PermissionAction Actions="Export"><button type="button" class="operation-menu-item" role="menuitem" @onclick="() => OpenFinancialReceiptAsync(item.Id)"><i class="bi bi-printer"></i> چاپ رسید</button></PermissionAction>
-                                            <button type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewExchange(item.Id)">
+                                            <button data-row-details="true" type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewExchange(item.Id)">
                                                 <i class="bi bi-eye text-primary"></i>
                                                 مشاهده
                                             </button>

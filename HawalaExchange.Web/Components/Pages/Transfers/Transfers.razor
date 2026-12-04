@@ -28,7 +28,7 @@
             <PageHeaderStat Label="حواله" Value="@(transfers?.Count(t => t.TransferMethod == "Hawala") ?? 0)" Icon="bi-globe" Tone="warning" />
         </PageHeaderStats>
         <div class="page-actions">
-            <PermissionAction Actions="Create"><button class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
+            <PermissionAction Actions="Create"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern btn-rounded" @onclick="() => OpenCreateModal()">
                 <i class="bi bi-plus-circle"></i> انتقال جدید
             </button></PermissionAction>
             <PageRefreshButton Refresh="RefreshPageDataAsync" Inline="true" />
@@ -166,7 +166,7 @@
                                     </td>
                                     <td class="text-center operation-cell">
                                         <AppActionMenu AriaLabel="@($"عملیات انتقال {transfer.Id}")">
-                                            <button type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewTransfer(transfer.Id)">
+                                            <button data-row-details="true" type="button" class="operation-menu-item" role="menuitem" @onclick="() => ViewTransfer(transfer.Id)">
                                                 <i class="bi bi-eye text-primary"></i>
                                                 مشاهده جزئیات
                                             </button>

@@ -40,7 +40,7 @@
             <PermissionView Permission="Exchanges.Create"><button class="operation-menu-item" type="button" disabled="@Hawala.HasIndependentExchange" @onclick="() => showExchange=true">تبدیل حواله به ارز انتخابی</button></PermissionView>
             @if(Hawala.HasIndependentExchange){<PermissionView Permission="Exchanges.View"><button class="operation-menu-item" @onclick="ViewExchange">جزئیات تبدیل اسعار</button></PermissionView>}
         }
-        <button type="button" class="operation-menu-item" role="menuitem" data-action-key="view" @onclick="ViewAsync">
+        <button type="button" class="operation-menu-item" role="menuitem" data-action-key="view" data-row-details="true" @onclick="ViewAsync">
             <i class="bi bi-eye text-info"></i>
             مشاهده
         </button>

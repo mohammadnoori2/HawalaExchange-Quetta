@@ -18,6 +18,38 @@ a, .btn-link {
     text-decoration: none;
 }
 
+[aria-keyshortcuts="Alt+N"] {
+    position: relative;
+}
+
+[aria-keyshortcuts="Alt+N"]::after {
+    content: "Alt + N" / "";
+    position: absolute;
+    z-index: 10;
+    inset-block-start: calc(100% + .35rem);
+    left: 50%;
+    transform: translateX(-50%);
+    direction: ltr;
+    padding: .2em .45em;
+    font-size: .75em;
+    white-space: nowrap;
+    color: #fff;
+    background: #1e293b;
+    border-radius: .3em;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+[aria-keyshortcuts="Alt+N"]:focus-visible::after {
+    visibility: visible;
+}
+
+@media (hover: hover) {
+    [aria-keyshortcuts="Alt+N"]:hover::after {
+        visibility: visible;
+    }
+}
+
 .btn-primary {
     color: #fff;
     background-color: #1b6ec2;

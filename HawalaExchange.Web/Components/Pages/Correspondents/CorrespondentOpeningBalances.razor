@@ -12,7 +12,7 @@
 <div class="page-wrapper" dir="rtl">
     <AppPageHeader Title="موجودی افتتاحیه نمایندگی" Subtitle="@(correspondent?.Name ?? "")" Icon="bi-wallet2">
         <Actions>
-            <PermissionAction Module="Correspondents" Actions="Edit"><button class="btn-modern btn-primary-modern" disabled="@(busy || correspondent?.IsArchived != false)" @onclick="Add">افزودن موجودی افتتاحیه</button></PermissionAction>
+            <PermissionAction Module="Correspondents" Actions="Edit"><button aria-keyshortcuts="Alt+N" class="btn-modern btn-primary-modern" disabled="@(busy || correspondent?.IsArchived != false)" @onclick="Add">افزودن موجودی افتتاحیه</button></PermissionAction>
             <PageRefreshButton Refresh="Load" Disabled="@(busy || loading)" Inline="true" />
             <button class="btn-modern btn-light-modern" @onclick="Back">بازگشت به نمایندگی</button>
         </Actions>

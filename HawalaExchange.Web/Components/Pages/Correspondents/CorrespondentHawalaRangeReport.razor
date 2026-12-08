@@ -17,25 +17,27 @@
         <thead>
             <tr>
                 <th>ارز نهایی</th>
-                <th>مجموع بدهکار</th>
-                <th>مجموع طلبکار</th>
-                <th>بیلانس محدوده</th>
+                <th>بیلانس خالص محدوده</th>
             </tr>
         </thead>
         <tbody>
             @if (Result.Summaries.Count == 0)
             {
-                <tr><td colspan="4" class="text-center text-muted">برای این محدوده رکورد حساب نمایندگی وجود ندارد.</td></tr>
+                <tr><td colspan="2" class="text-center text-muted">برای این محدوده رکورد حساب نمایندگی وجود ندارد.</td></tr>
             }
             else
             {
                 @foreach (var summary in Result.Summaries)
                 {
+                    var balance = summary.Balance;
+                    var status = balance > 0 ? "بدهکار" : balance < 0 ? "طلبکار" : "صفر";
+                    var tone = balance > 0 ? "text-danger" : balance < 0 ? "text-success" : "text-muted";
                     <tr>
                         <td class="fw-bold"><CurrencyBadge Code="@summary.CurrencyCode" /></td>
-                        <td class="text-danger fw-bold" dir="ltr">@MoneyFormatHelper.Format(summary.TotalDebit)</td>
-                        <td class="text-success fw-bold" dir="ltr">@MoneyFormatHelper.Format(summary.TotalCredit)</td>
-                        <td class="fw-bold @(summary.Balance < 0 ? "text-danger" : "text-primary")" dir="ltr">@MoneyFormatHelper.Format(summary.Balance)</td>
+                        <td class="fw-bold @tone" data-sort-value="@balance.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                            <bdi dir="ltr">@MoneyFormatHelper.Format(Math.Abs(balance))</bdi>
+                            <span class="ms-1">@status</span>
+                        </td>
                     </tr>
                 }
             }

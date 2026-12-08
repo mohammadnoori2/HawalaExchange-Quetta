@@ -27,9 +27,12 @@
                     <h6>محل‌های پرداخت — @DisplayDates.Date(day.Date)</h6>
                     @foreach (var location in day.Locations)
                     {
-                        <details class="border rounded p-3 mb-2" @key="location.Id">
-                            <summary>
+                        <div class="border rounded p-3 mb-2" @key="location.Id">
+                            <div>
                                 <RecordDetailsLink Kind="PaymentLocation" Id="location.Id" Text="@location.Name" Class="fw-bold" /> — <span dir="ltr">@location.Items.Count.ToString(CultureInfo.InvariantCulture)</span> حواله
+                                <button type="button" class="btn btn-sm btn-outline-primary ms-2"
+                                        aria-expanded="@(selectedLocation == location ? "true" : "false")"
+                                        @onclick="() => ToggleLocation(location)">جزئیات حواله‌ها</button>
                                 <span class="d-block mt-2">
                                     مجموع افغانی: <span dir="ltr">@Number(Total(location.Items, "AFN")) <CurrencyBadge Code="AFN" /></span> |
                                     مجموع دالر: <span dir="ltr">@Number(Total(location.Items, "USD")) <CurrencyBadge Code="USD" /></span> |
@@ -37,12 +40,14 @@
                                     مبنا: <span dir="ltr">@Number(location.Items.Sum(x => x.AfnEquivalent)) <CurrencyBadge Code="USD" /></span> |
                                     کمیشن: <span dir="ltr">@Number(location.Items.Sum(x => x.CommissionAfn), "N4") <CurrencyBadge Code="USD" /></span>
                                 </span>
-                            </summary>
+                            </div>
+                            @if (selectedLocation == location)
+                            {
                             <div class="table-responsive mt-3">
                                 <table class="table table-sm table-hover align-middle">
                                     <thead><tr><th>نمبر مسلسل</th><th>تاریخ</th><th>فرستنده</th><th>مبلغ</th><th>روز نرخ</th><th>واحد ارز مبدا به ازای <CurrencyBadge Code="USD" /></th><th>مبنای <CurrencyBadge Code="USD" /></th><th>کمیشن هر لک <CurrencyBadge Code="USD" /></th><th>سهم کمیشن <CurrencyBadge Code="USD" /></th><th>وضعیت</th></tr></thead>
                                     <tbody>
-                                    @foreach (var item in location.Items)
+                                    @foreach (var item in location.Items.Skip((detailPage - 1) * DetailPageSize).Take(DetailPageSize))
                                     {
                                         <tr class="@(!item.IsActive || item.SourceAmount < 0 ? "table-secondary" : null)">
                                             <td dir="ltr">@item.HawalaNumber.ToString(CultureInfo.InvariantCulture)</td>
@@ -58,7 +63,10 @@
                                     </tbody>
                                 </table>
                             </div>
-                        </details>
+                            <CompactPagination CurrentPage="@detailPage" TotalPages="@((location.Items.Count + DetailPageSize - 1) / DetailPageSize)"
+                                               PageChanged="@(page => detailPage = page)" />
+                            }
+                        </div>
                     }
                 </td></tr>
             }
@@ -73,12 +81,16 @@
     private IReadOnlyList<CorrespondentCommissionItemDto>? previousItems;
     private List<DayGroup> days = [];
     private DateTime? selectedDay;
+    private LocationGroup? selectedLocation;
+    private const int DetailPageSize = 50;
+    private int detailPage = 1;
 
     protected override void OnParametersSet()
     {
         if (ReferenceEquals(previousItems, Items)) return;
         previousItems = Items;
         selectedDay = null;
+        selectedLocation = null;
         days = Items.GroupBy(x => LocalDay(x.HawalaDate)).OrderBy(x => x.Key)
             .Select(day => new DayGroup(day.Key, day.ToList(), day
                 .GroupBy(x => x.PaymentLocationId).Select(location => new LocationGroup(location.Key,
@@ -86,7 +98,18 @@
                 .OrderBy(x => x.Name).ToList())).ToList();
     }
 
-    internal void ToggleDay(DateTime date) { selectedDay = selectedDay == date ? null : date; StateHasChanged(); }
+    internal void ToggleDay(DateTime date)
+    {
+        selectedDay = selectedDay == date ? null : date;
+        selectedLocation = null;
+        StateHasChanged();
+    }
+
+    private void ToggleLocation(LocationGroup location)
+    {
+        selectedLocation = selectedLocation == location ? null : location;
+        detailPage = 1;
+    }
     // SQL datetime2 loses Kind; Hawala.CreatedAt is stored as UTC.
     private static DateTime LocalDay(DateTime value) => value.ToLocalTime().Date;
     private static decimal Total(IEnumerable<CorrespondentCommissionItemDto> items, string currency) =>

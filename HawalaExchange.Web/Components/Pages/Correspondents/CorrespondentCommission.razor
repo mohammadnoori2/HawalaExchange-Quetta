@@ -202,7 +202,12 @@
 
                 @if (isOrigin)
                 {
-                    <CommissionDailyBreakdown Items="preview.Items" />
+                    <button type="button" class="btn btn-outline-primary mb-3" aria-expanded="@(showProvincialDetails ? "true" : "false")"
+                            @onclick="() => showProvincialDetails = !showProvincialDetails">جزئیات روزانه و محل پرداخت</button>
+                    @if (showProvincialDetails)
+                    {
+                        <CommissionDailyBreakdown Items="preview.Items" />
+                    }
                 }
                 else if (!isOutgoing)
                 {
@@ -492,6 +497,7 @@
     private int receivedPage = 1;
     private bool showReceivedDetails;
     private bool showReceivedDaily;
+    private bool showProvincialDetails;
     private readonly RecordFilterSet historyFilters = new();
     private List<CorrespondentCommissionBatchDto> baseHistory = [];
     private List<CorrespondentCommissionBatchDto> history { get => historyFilters.Apply(baseHistory).ToList(); set => baseHistory = value; }
@@ -568,7 +574,7 @@
             if (revision != inputRevision) return;
             preview = result;
             receivedPage = 1;
-            showReceivedDetails = showReceivedDaily = false;
+            showReceivedDetails = showReceivedDaily = showProvincialDetails = false;
             request.Rates = preview.Rates;
             if (isOutgoing)
                 request.LocationCurrencyRates = preview.LocationCurrencyRates.Select(x =>

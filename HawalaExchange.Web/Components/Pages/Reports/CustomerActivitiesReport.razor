@@ -13,6 +13,7 @@
 @inject ICustomerService CustomerService
 @inject ICorrespondentService CorrespondentService
 @inject IAccountService AccountService
+@inject ICurrencyService CurrencyService
 @inject NavigationManager NavigationManager
 @rendermode InteractiveServer
 
@@ -62,12 +63,51 @@
                 }
 
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                <CompactFilterBar CssClass="mb-3 w-100" AriaLabel="جستجو و فیلتر صورت‌حساب" HasActiveFilters="@(!string.IsNullOrWhiteSpace(search) || !string.IsNullOrWhiteSpace(currency) || !string.IsNullOrWhiteSpace(direction) || ((fromDate != DateTime.MinValue ? 1 : 0) + (toDate != DateTime.MinValue ? 1 : 0) + (minAmount.HasValue ? 1 : 0) + (maxAmount.HasValue ? 1 : 0)) > 0)" ActiveFilterCount="@((fromDate != DateTime.MinValue ? 1 : 0) + (toDate != DateTime.MinValue ? 1 : 0) + (minAmount.HasValue ? 1 : 0) + (maxAmount.HasValue ? 1 : 0))" Reset="ResetFilters">
+                <CompactFilterBar CssClass="mb-3 w-100" AriaLabel="جستجو و فیلتر صورت‌حساب"
+                                  HasActiveFilters="@(ActiveFilterCount > 0 || !string.IsNullOrWhiteSpace(search) || !string.IsNullOrWhiteSpace(currency) || !string.IsNullOrWhiteSpace(direction))"
+                                  ActiveFilterCount="@ActiveFilterCount" Reset="ResetFilters">
                     <SearchContent><input class="form-control" placeholder="جستجوی شماره سند یا شرح..." @bind="search" @bind:event="oninput" /></SearchContent>
                     <QuickFilters>
                         <div class="compact-filter-field"><label class="form-label">از تاریخ</label><PersianDatePicker @bind-Value="fromDate" AllowEmpty="true" /></div>
                         <div class="compact-filter-field"><label class="form-label">تا تاریخ</label><PersianDatePicker @bind-Value="toDate" AllowEmpty="true" /></div>
-                        <input class="form-control compact-quick-filter" aria-label="ارز" placeholder="همه ارزها؛ مانند USD" @bind="currency" />
+                        @if (IsCorrespondentReport)
+                        {
+                            <div class="compact-filter-field">
+                                <label class="form-label" for="correspondent-operation-type">نوع عملیات</label>
+                                <select id="correspondent-operation-type" class="form-select" @bind="operationType" @bind:after="ClearActivityPreview">
+                                    <option value="">همهٔ عملیات</option>
+                                    <option value="Deposit">رسید</option>
+                                    <option value="Withdraw">برد</option>
+                                    <option value="HawalaReceive">حوالهٔ دریافتی</option>
+                                    <option value="HawalaSend">حوالهٔ ارسالی</option>
+                                </select>
+                            </div>
+                            <div class="compact-filter-field">
+                                <span class="form-label">دوره</span>
+                                <HawalaPeriodSelect CorrespondentId="@selectedCorrespondentId" @bind-Value="activityPeriodId" @bind-Value:after="ClearActivityPreview" />
+                            </div>
+                        }
+                        @if (IsCorrespondentReport)
+                        {
+                            <div class="compact-filter-field">
+                                <label class="form-label" for="correspondent-report-currency">ارز</label>
+                                <select id="correspondent-report-currency" class="form-select" @bind="currency" @bind:after="ClearActivityPreview">
+                                    <option value="">همهٔ ارزها</option>
+                                    @foreach (var option in reportCurrencies ?? [])
+                                    {
+                                        <option value="@option.Code">@option.Code</option>
+                                    }
+                                </select>
+                                @if (currencyLoadError)
+                                {
+                                    <small class="text-danger" role="alert">فهرست ارزها بارگذاری نشد.</small>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <input class="form-control compact-quick-filter" aria-label="ارز" placeholder="همه ارزها؛ مانند USD" @bind="currency" />
+                        }
                         <select class="form-select compact-quick-filter" aria-label="بدهکاری / طلبکاری" @bind="direction"><option value="">بدهکاری و طلبکاری</option><option value="Credit">طلبکاری</option><option value="Debit">بدهکاری</option></select>
                     </QuickFilters>
                     <AdvancedFilters>
@@ -112,11 +152,11 @@
                 <h5 class="mb-0">پیش‌نمایش @ReportTitle</h5>
             </div>
             <div class="alert alert-info py-2">@preview.CustomerName (@preview.CustomerCode) | از تاریخ: @RangeDate(preview.FromDate, "ابتدای حساب") تا تاریخ: @RangeDate(preview.ToDate, "آخرین فعالیت")</div>
-            <p class="text-muted">این گزارش مربوط به آخرین اجرای «نمایش گزارش» است. پس از تغییر فیلترها دوباره آن را بزنید. خلاصه حساب شامل تمام فعالیت‌های بازه است؛ فیلترهای جزئی فقط ردیف‌ها را محدود می‌کنند.</p>
+            <p class="text-muted">این گزارش مربوط به آخرین اجرای «نمایش گزارش» است. پس از تغییر فیلترها دوباره آن را بزنید. @preview.BalanceExplanation</p>
             <div class="table-responsive"><table class="table table-bordered text-center align-middle">
-                <thead><tr><th>ارز</th><th>مانده قبل از شروع بازه</th><th>مجموع بدهکاری بازه</th><th>مجموع طلبکاری بازه</th><th>مانده پایان بازه</th></tr></thead>
+                <thead><tr><th>ارز</th><th>مانده قبل از شروع بازه</th><th>@(preview.HasOperationFilter ? "بدهکاری عملیات انتخاب‌شده" : "مجموع بدهکاری بازه")</th><th>@(preview.HasOperationFilter ? "طلبکاری عملیات انتخاب‌شده" : "مجموع طلبکاری بازه")</th><th>مانده پایان بازه</th></tr></thead>
                 <tbody>@foreach (var balance in preview.Balances)
-                {<tr><td>@balance.Currency</td><td><span dir="ltr">@MoneyFormatHelper.Format(Math.Abs(balance.Opening))</span> (@BalanceStatus(balance.Opening))</td><td dir="ltr">@MoneyFormatHelper.Format(balance.Debit)</td><td dir="ltr">@MoneyFormatHelper.Format(balance.Credit)</td><td><span dir="ltr">@MoneyFormatHelper.Format(Math.Abs(balance.Closing))</span> (@BalanceStatus(balance.Closing))</td></tr>}</tbody>
+                {<tr><td>@balance.Currency</td><td><span dir="ltr">@MoneyFormatHelper.Format(Math.Abs(balance.Opening))</span> (@BalanceStatus(balance.Opening))</td><td dir="ltr">@MoneyFormatHelper.Format(balance.DisplayDebit)</td><td dir="ltr">@MoneyFormatHelper.Format(balance.DisplayCredit)</td><td><span dir="ltr">@MoneyFormatHelper.Format(Math.Abs(balance.Closing))</span> (@BalanceStatus(balance.Closing))</td></tr>}</tbody>
             </table></div>
             @if (preview.CorrespondentId.HasValue)
             {
@@ -187,7 +227,16 @@
     private string error = string.Empty;
     private string customerName = string.Empty;
     private DateTime fromDate = DateTime.MinValue, toDate = DateTime.MinValue;
+    private string operationType = "";
+    private long? activityPeriodId;
+    private int ActiveFilterCount =>
+        (fromDate != DateTime.MinValue ? 1 : 0) + (toDate != DateTime.MinValue ? 1 : 0)
+        + (minAmount.HasValue ? 1 : 0) + (maxAmount.HasValue ? 1 : 0)
+        + (IsCorrespondentReport && operationType.Length > 0 ? 1 : 0)
+        + (IsCorrespondentReport && activityPeriodId.HasValue ? 1 : 0);
     private string currency = "", direction = "", search = "";
+    private List<CurrencyDto>? reportCurrencies;
+    private bool currencyLoadError;
     private decimal? minAmount, maxAmount;
     private CustomerActivityReportDto? preview;
     private bool busy;
@@ -198,6 +247,8 @@
     private ExportFilterDto CreateFilter() => new() { AccountId = IsAccountReport ? selectedAccountId : null, CustomerId = IsCorrespondentReport || IsAccountReport ? null : selectedCustomerId, CorrespondentId = IsCorrespondentReport ? selectedCorrespondentId : null,
         FromDate = fromDate == DateTime.MinValue ? null : fromDate.Date.ToUniversalTime(),
         ToDate = toDate == DateTime.MinValue ? null : toDate.Date.AddDays(1).ToUniversalTime().AddTicks(-1),
+        CorrespondentPeriodId = IsCorrespondentReport ? activityPeriodId : null,
+        TransactionTypes = IsCorrespondentReport && operationType.Length > 0 ? [operationType] : null,
         CurrencyCode = currency, Search = search, Direction = direction, MinAmount = minAmount, MaxAmount = maxAmount };
     private async Task LoadPreviewAsync()
     {
@@ -207,7 +258,16 @@
         catch (Exception ex) { preview = null; error = ex.Message; }
         finally { busy = false; }
     }
-    private void ResetFilters() { fromDate = toDate = DateTime.MinValue; currency = direction = search = ""; minAmount = maxAmount = null; }
+    private void ClearActivityPreview() => preview = null;
+
+    private void ResetFilters()
+    {
+        fromDate = toDate = DateTime.MinValue;
+        currency = direction = search = operationType = "";
+        minAmount = maxAmount = null;
+        activityPeriodId = null;
+        if (IsCorrespondentReport) ClearActivityPreview();
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -235,7 +295,20 @@
             if (id is null or <= 0 && query.TryGetValue("correspondentId", out var value) && long.TryParse(value, out var parsed)) id = parsed;
             if (selectedCustomerId != 0 || selectedCorrespondentId != (id ?? 0)) { preview = null; ResetFilters(); }
             selectedCustomerId = 0; selectedCorrespondentId = id ?? 0; customerBalance = null; customerName = "";
+            activityPeriodId = null;
             if (selectedCorrespondentId > 0) await LoadCorrespondentNameAsync();
+            if (reportCurrencies is null)
+            {
+                try
+                {
+                    reportCurrencies = (await CurrencyService.GetAllAsync()).OrderBy(item => item.Code).ToList();
+                    currencyLoadError = false;
+                }
+                catch (Exception)
+                {
+                    currencyLoadError = true;
+                }
+            }
             return;
         }
         // در فاز interactive (بعد از prerender / ناوبری enhanced) پارامتر query

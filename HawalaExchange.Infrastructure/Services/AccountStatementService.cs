@@ -19,7 +19,8 @@ public sealed class AccountStatementService(ApplicationDbContext context, bool o
         var account = await context.Accounts.AsNoTracking().Where(x => x.Id == filter.AccountId)
             .Select(x => new { x.AccountName, x.AccountCode }).SingleOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("حساب در این صرافی یافت نشد.");
-        var start = filter.From.Date.ToUniversalTime(); var end = filter.To.Date.AddDays(1).ToUniversalTime();
+        var start = filter.StartUtc ?? filter.From.Date.ToUniversalTime();
+        var end = filter.EndExclusiveUtc ?? filter.To.Date.AddDays(1).ToUniversalTime();
         // Recognized commission affects operational balance on the period's closing
         // boundary, not on its older posting date. This preserves opening + movement = closing.
         var query = context.Database.IsNpgsql()

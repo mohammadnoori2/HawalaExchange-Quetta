@@ -51,6 +51,20 @@ public sealed class CorrespondentActivityPreviewTests(SqlServerPerformanceFixtur
         var recognized = await service.GetCustomerActivitiesPreviewAsync(filter);
         Assert.Equal(closed.ToUniversalTime(), Assert.Single(recognized.Rows).Date);
         var summary = Assert.Single(recognized.Balances); Assert.Equal(11299, summary.Opening); Assert.Equal(11249, summary.Closing); Assert.Equal(0, summary.PendingDebit);
+        filter.CorrespondentPeriodId = period.Id;
+        Assert.Single((await service.GetCustomerActivitiesPreviewAsync(filter)).Rows);
+        filter.TransactionTypes = ["Deposit"];
+        var filtered = await service.GetCustomerActivitiesPreviewAsync(filter);
+        Assert.Empty(filtered.Rows);
+        var filteredBalance = Assert.Single(filtered.Balances);
+        Assert.Equal(0m, filteredBalance.DisplayDebit);
+        Assert.Equal(0m, filteredBalance.DisplayCredit);
+        Assert.Equal(summary.Opening, filteredBalance.Opening);
+        Assert.Equal(summary.Closing, filteredBalance.Closing);
+        filter.TransactionTypes = null;
+        filter.CorrespondentPeriodId = 0;
+        Assert.Empty((await service.GetCustomerActivitiesPreviewAsync(filter)).Rows);
+        filter.CorrespondentPeriodId = null;
         using (context.UseTenantScope(999999))
         {
             await Assert.ThrowsAsync<ArgumentException>(() => service.GetCustomerActivitiesPreviewAsync(filter));

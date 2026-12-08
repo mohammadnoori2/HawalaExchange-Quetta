@@ -100,7 +100,33 @@ public class ExportService : IExportService
             : await _context.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.CorrespondentId == filter.CorrespondentId!.Value);
         var report = new CustomerActivityReportDto { AccountId = filter.AccountId, CorrespondentId = filter.CorrespondentId ?? account?.CorrespondentId, CustomerName = owner.FullName,
             CustomerCode = owner.CustomerCode, FromDate = filter.FromDate, ToDate = filter.ToDate };
-        if (account != null)
+        report.HasOperationFilter = filter.CorrespondentId.HasValue && filter.TransactionTypes is { Count: > 0 };
+        var start = filter.FromDate;
+        var end = filter.ToDate?.AddTicks(1);
+        if (filter.CorrespondentId is long correspondentId && filter.CorrespondentPeriodId is long periodId)
+        {
+            var periods = _context.CorrespondentAccountPeriods.AsNoTracking().Where(x => x.CorrespondentId == correspondentId);
+            var precision = _context.Database.IsNpgsql() ? 10 : 1;
+            if (periodId == 0)
+            {
+                var lastEnd = await periods.MaxAsync(x => (DateTime?)x.PeriodTo);
+                if (lastEnd.HasValue && (!start.HasValue || start <= lastEnd))
+                    start = lastEnd.Value.AddTicks(precision);
+            }
+            else
+            {
+                var period = await periods.SingleOrDefaultAsync(x => x.Id == periodId)
+                    ?? throw new ArgumentException("دوره برای این نمایندگی یافت نشد.");
+                var hasPreviousPeriod = await periods.AnyAsync(x => x.PeriodNumber < period.PeriodNumber);
+                var periodStart = period.PeriodFrom.AddTicks(hasPreviousPeriod ? precision : 0);
+                var periodEnd = period.PeriodTo.AddTicks(precision);
+                if (!start.HasValue || start < periodStart) start = periodStart;
+                if (!end.HasValue || end > periodEnd) end = periodEnd;
+            }
+            report.FromDate = start;
+            report.ToDate = end?.AddTicks(-1);
+        }
+        if (account != null && !(start >= end))
         {
             // Reuse the operational statement rules: pending commissions are excluded,
             // recognized commissions move on the closing boundary, not their posting date.
@@ -109,6 +135,8 @@ public class ExportService : IExportService
                 AccountId = account.Id,
                 From = filter.FromDate.HasValue ? DateTime.SpecifyKind(filter.FromDate.Value, DateTimeKind.Utc).ToLocalTime().Date : DateTime.MinValue,
                 To = filter.ToDate.HasValue ? DateTime.SpecifyKind(filter.ToDate.Value, DateTimeKind.Utc).ToLocalTime().Date : new DateTime(9998, 12, 30),
+                StartUtc = start,
+                EndExclusiveUtc = end,
                 Currency = filter.CurrencyCode?.Trim().ToUpperInvariant() ?? "", Search = "",
                 Direction = filter.Direction ?? "", MinAmount = filter.MinAmount, MaxAmount = filter.MaxAmount
             });
@@ -117,11 +145,24 @@ public class ExportService : IExportService
                 Currency = x.Currency, TalabKar = x.Credit, BadehKar = x.Debit, RunningBalance = x.Balance }).ToList();
             await ApplyHawalaDescriptionsAsync(report.Rows);
             await ApplyAccountOperationDescriptionsAsync(report.Rows);
+            if (report.HasOperationFilter && filter.TransactionTypes is { } types)
+                report.Rows = report.Rows.Where(x => (x.MoneyOperationType ?? x.HawalaType) is string type && types.Contains(type)).ToList();
             var search = filter.Search?.Trim() ?? "";
             if (search.Length > 0) report.Rows = report.Rows.Where(x => x.DisplayDescription.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 (x.Reference?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
             report.Balances = statement.Summaries.Select(x => new CustomerActivityBalanceDto { Currency = x.Currency, Opening = x.Opening,
                 Credit = x.Credit, Debit = x.Debit, PendingCredit = x.PendingCredit, PendingDebit = x.PendingDebit }).ToList();
+            if (report.HasOperationFilter)
+            {
+                var totals = report.Rows.GroupBy(row => row.Currency).ToDictionary(group => group.Key,
+                    group => (Debit: group.Sum(row => row.BadehKar), Credit: group.Sum(row => row.TalabKar)));
+                foreach (var balance in report.Balances)
+                {
+                    var total = totals.GetValueOrDefault(balance.Currency);
+                    balance.OperationDebit = total.Debit;
+                    balance.OperationCredit = total.Credit;
+                }
+            }
         }
         var company = await _context.CompanySettings.AsNoTracking().FirstOrDefaultAsync();
         return (owner, company, report);
@@ -301,11 +342,11 @@ public class ExportService : IExportService
 
         foreach (var summary in report.Balances)
         {
-            var totalTalabKar = summary.Credit;
-            var totalBadehKar = summary.Debit;
+            var totalTalabKar = summary.DisplayCredit;
+            var totalBadehKar = summary.DisplayDebit;
             var balance = summary.Closing;
             worksheet.Range(currentRow, 1, currentRow, 3).Merge();
-            worksheet.Cell(currentRow, 1).Value = $"جمع بازه و مانده پایان {summary.Currency}";
+            worksheet.Cell(currentRow, 1).Value = $"{report.TotalsLabel} و مانده پایان {summary.Currency}";
             worksheet.Cell(currentRow, 4).Value = totalBadehKar;
             worksheet.Cell(currentRow, 5).Value = totalTalabKar;
             worksheet.Cell(currentRow, 6).Value = summary.Currency;
@@ -338,7 +379,7 @@ public class ExportService : IExportService
             }
         }
         worksheet.Range(currentRow, 1, currentRow, ReportColumnCount).Merge();
-        worksheet.Cell(currentRow, 1).Value = "خلاصه حساب شامل تمام فعالیت‌های بازه است؛ فیلترهای جزئی فقط ردیف‌های جدول را محدود می‌کنند.";
+        worksheet.Cell(currentRow, 1).Value = report.BalanceExplanation;
         worksheet.Row(currentRow).Height = 30;
         worksheet.Range(currentRow, 1, currentRow, ReportColumnCount).Style.Alignment.WrapText = true;
         currentRow++;
@@ -437,7 +478,7 @@ public class ExportService : IExportService
         if (report.CorrespondentId.HasValue)
             foreach (var balance in report.Balances)
                 builder.Append($"<tr><td>کمیشن منتظر بستن دوره (خارج از مانده) - {Encode(balance.Currency)}</td><td class='number'>بدهکار: {FormatMoney(balance.PendingDebit)}</td><td class='number'>طلبکار: {FormatMoney(balance.PendingCredit)}</td></tr>");
-        builder.Append("</table><p>خلاصه حساب شامل تمام فعالیت‌های بازه است؛ فیلترهای جزئی فقط ردیف‌های جدول را محدود می‌کنند.</p>");
+        builder.Append($"</table><p>{Encode(report.BalanceExplanation)}</p>");
         builder.Append("""
             <table class="report"><thead><tr><th class="w-seq">ردیف</th><th class="w-date">تاریخ</th>
             <th class="w-desc">شرح</th><th class="w-money">بدهکار</th><th class="w-money">طلبکار</th>
@@ -455,10 +496,10 @@ public class ExportService : IExportService
         if (rows.Count == 0) builder.Append("<tr><td colspan='8' class='empty'>در بازه و فیلتر انتخاب‌شده فعالیتی یافت نشد.</td></tr>");
         foreach (var summary in report.Balances)
         {
-            var totalTalabKar = summary.Credit;
-            var totalBadehKar = summary.Debit;
+            var totalTalabKar = summary.DisplayCredit;
+            var totalBadehKar = summary.DisplayDebit;
             var balance = summary.Closing;
-            builder.Append($"<tr class='total'><td colspan='3' class='center'>جمع بازه و مانده پایان {Encode(summary.Currency)}</td>");
+            builder.Append($"<tr class='total'><td colspan='3' class='center'>{Encode(report.TotalsLabel)} و مانده پایان {Encode(summary.Currency)}</td>");
             builder.Append($"<td class='number'>{FormatMoney(totalBadehKar)}</td><td class='number'>{FormatMoney(totalTalabKar)}</td>");
             builder.Append($"<td class='center'>{Encode(summary.Currency)}</td><td class='number' style='{FinalBalanceCss(balance)}'>{FormatMoney(Math.Abs(balance))}</td>");
             builder.Append($"<td class='center' style='{FinalBalanceCss(balance)}'>{BalanceStatus(balance)}</td></tr>");
@@ -481,6 +522,7 @@ public class ExportService : IExportService
         foreach (var row in rows)
         {
             if (!row.HawalaId.HasValue || !records.TryGetValue(row.HawalaId.Value, out var hawala)) continue;
+            row.HawalaType = hawala.Kind;
             var kind = hawala.Kind == "HawalaReceive" ? "حواله دریافتی" : hawala.Kind == "HawalaSend" ? "حواله ارسالی" : "حواله";
             static string Name(string value) => string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
             var description = $"{kind} از {Name(hawala.SenderName)} به {Name(hawala.ReceiverName)}؛ محل پرداخت: {Name(hawala.PaymentLocationName)}";

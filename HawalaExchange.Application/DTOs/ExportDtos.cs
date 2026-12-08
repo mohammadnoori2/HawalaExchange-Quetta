@@ -7,6 +7,7 @@ namespace HawalaExchange.Application.DTOs
     {
         public long? CustomerId { get; set; }
         public long? CorrespondentId { get; set; }
+        public long? CorrespondentPeriodId { get; set; }
         public long? AccountId { get; set; }
         public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }

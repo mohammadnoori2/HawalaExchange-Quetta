@@ -5,6 +5,8 @@ public sealed class AccountStatementFilter
     public long AccountId { get; set; }
     public DateTime From { get; set; } = DateTime.Today.AddMonths(-1);
     public DateTime To { get; set; } = DateTime.Today;
+    public DateTime? StartUtc { get; set; }
+    public DateTime? EndExclusiveUtc { get; set; }
     public string Currency { get; set; } = "";
     public string Search { get; set; } = "";
     public string Direction { get; set; } = "";

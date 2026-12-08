@@ -6,6 +6,22 @@ namespace HawalaExchange.PerformanceTests;
 public class CommissionPreviewCalculatorTests
 {
     [Fact]
+    public async Task Rates_calculated_by_the_procedure_do_not_require_a_second_call()
+    {
+        var calls = 0;
+        var request = new CorrespondentCommissionPreviewRequestDto { CommissionScope = "Destination", CommissionPerLakhAfn = 200 };
+        await CommissionPreviewCalculator.CalculateAsync(request, (_, _) =>
+        {
+            calls++;
+            return Task.FromResult(new CorrespondentCommissionPreviewDto
+            {
+                LocationCurrencyRates = [new() { PaymentLocationId = 1, CurrencyId = 2, PerLakhRate = 200 }]
+            });
+        });
+        Assert.Equal(1, calls);
+        Assert.Equal(200, Assert.Single(request.LocationCurrencyRates).PerLakhRate);
+    }
+    [Fact]
     public async Task First_click_calculates_new_pairs_with_defaults_and_preserves_saved_rates()
     {
         var request = new CorrespondentCommissionPreviewRequestDto { CommissionScope = "Destination", CommissionPerLakhAfn = 200,

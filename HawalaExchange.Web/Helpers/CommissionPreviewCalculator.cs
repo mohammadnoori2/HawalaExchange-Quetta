@@ -28,8 +28,9 @@ public static class CommissionPreviewCalculator
                 PerLakhRate = request.CommissionPerLakhAfn
             });
 
-        // SQL discovery uses zero for unsupplied destination rates. Calculate again
-        // with the proposed defaults so the very first displayed result is postable.
+        // Updated procedures calculate missing rates in the original preview.
+        // Retain compatibility with a database awaiting the procedure migration.
+        if (missing.All(x => x.PerLakhRate == request.CommissionPerLakhAfn)) return preview;
         preview = await previewAsync(request, budget.Token);
         supplied = request.LocationCurrencyRates.Select(x => (x.PaymentLocationId, x.CurrencyId)).ToHashSet();
         if (preview.LocationCurrencyRates.Any(x => !supplied.Contains((x.PaymentLocationId, x.CurrencyId))))

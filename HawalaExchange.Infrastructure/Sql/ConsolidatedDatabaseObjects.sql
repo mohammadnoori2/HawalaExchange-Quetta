@@ -618,7 +618,8 @@ CREATE PROCEDURE [dbo].[usp_ProcessPeriodicCommission_v1]
                                         THEN COALESCE(suppliedLocationRate.[PerLakhRate], @CommissionPerLakhAfn)
                                         WHEN @CommissionScope = N'Incoming' THEN @CommissionPerLakhAfn
                                         WHEN @CommissionScope = N'Destination'
-                                        THEN COALESCE(suppliedLocationCurrencyRate.[PerLakhRate], 0)
+                                        THEN COALESCE(suppliedLocationCurrencyRate.[PerLakhRate],
+                                                      CASE WHEN @Mode = N'Preview' THEN @CommissionPerLakhAfn ELSE 0 END)
                                         ELSE COALESCE(suppliedCurrencyRate.[PerLakhRate],
                                                       suppliedLocationRate.[PerLakhRate], @CommissionPerLakhAfn)
                                    END

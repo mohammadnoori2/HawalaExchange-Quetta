@@ -183,7 +183,7 @@ LEFT JOIN "LocationCurrencyRates" AS "suppliedLocationCurrencyRate"
       WHEN v_commissionscope = 'Incoming'
       THEN v_commissionperlakhafn
       WHEN v_commissionscope = 'Destination'
-      THEN COALESCE("suppliedLocationCurrencyRate"."PerLakhRate", 0)
+      THEN COALESCE("suppliedLocationCurrencyRate"."PerLakhRate", CASE WHEN v_mode='Preview' THEN v_commissionperlakhafn ELSE 0 END)
       ELSE COALESCE(
         "suppliedCurrencyRate"."PerLakhRate",
         "suppliedLocationRate"."PerLakhRate",

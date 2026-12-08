@@ -220,7 +220,12 @@
                         <ReceivedCommissionDailyBreakdown Items="preview.Items" TotalCommissionUsd="preview.TotalCommissionUsd" />
                     }
                 }
-                @if (isOutgoing || !isOrigin && showReceivedDetails)
+                @if (isOutgoing)
+                {
+                    <button type="button" class="btn btn-outline-primary mb-3" aria-expanded="@(showReceivedDetails ? "true" : "false")"
+                            @onclick="() => showReceivedDetails = !showReceivedDetails">جزئیات حواله‌ها</button>
+                }
+                @if (!isOrigin && showReceivedDetails)
                 {
                 <h6 class="fw-bold mb-3">جزئیات تمام حواله‌ها</h6>
                 <div class="table-card mb-4">
@@ -228,7 +233,7 @@
                         <GlobalDataGrid class="table-modern table-striped-modern">
                             <thead><tr><th>نمبر مسلسل</th><th>تاریخ</th>@if (isOutgoing || isOrigin){<th>محل پرداخت</th><th>کمیشن هر لک</th>}<th>مبلغ</th>@if (!isOutgoing){<th>روز تبدیل</th><th>معادل 1 USD به ارز اصلی</th><th>مبنای <CurrencyBadge Code="USD" /></th>}<th>@(isOutgoing ? "کمیشن به ارز اصلی" : "سهم کمیشن USD")</th></tr></thead>
                             <tbody>
-                            @foreach (var item in isOutgoing ? preview.Items.AsEnumerable() : preview.Items.Skip((receivedPage - 1) * ReceivedPageSize).Take(ReceivedPageSize))
+                            @foreach (var item in preview.Items.Skip((receivedPage - 1) * ReceivedPageSize).Take(ReceivedPageSize))
                             {
                                 <tr><td>@item.HawalaNumber</td><td>@DisplayDates.Date(item.HawalaDate)</td>
                                     @if (isOutgoing || isOrigin)
@@ -250,13 +255,10 @@
                             </tbody>
                         </GlobalDataGrid>
                     </div></div>
-                    @if (!isOutgoing)
-                    {
-                        <div class="p-2">
-                            <CompactPagination CurrentPage="@receivedPage" TotalPages="@((preview.Items.Count + ReceivedPageSize - 1) / ReceivedPageSize)"
-                                               PageChanged="@(page => receivedPage = page)" />
-                        </div>
-                    }
+                    <div class="p-2">
+                        <CompactPagination CurrentPage="@receivedPage" TotalPages="@((preview.Items.Count + ReceivedPageSize - 1) / ReceivedPageSize)"
+                                           PageChanged="@(page => receivedPage = page)" />
+                    </div>
                 </div>
 
                 }

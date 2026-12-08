@@ -34,7 +34,7 @@
                         <table class="table table-sm table-hover align-middle">
                             <thead><tr><th>نمبر مسلسل</th><th>نمبر حواله</th><th>فرستنده</th><th>گیرنده</th><th>محل پرداخت</th><th>مبلغ</th><th>روز نرخ</th><th>واحد ارز مبدا به ازای <CurrencyBadge Code="USD" /></th><th>مبنای <CurrencyBadge Code="USD" /></th><th>کمیشن USD هر لک</th><th>سهم کمیشن <CurrencyBadge Code="USD" /></th><th>وضعیت</th></tr></thead>
                             <tbody>
-                            @foreach (var item in day.Items)
+                            @foreach (var item in day.Items.Skip((detailPage - 1) * DetailPageSize).Take(DetailPageSize))
                             {
                                 <tr class="@(!item.IsActive || item.SourceAmount < 0 ? "table-secondary" : null)">
                                     <td dir="ltr">@item.HawalaNumber.ToString(CultureInfo.InvariantCulture)</td>
@@ -51,6 +51,8 @@
                             </tbody>
                         </table>
                     </div>
+                    <CompactPagination CurrentPage="@detailPage" TotalPages="@((day.Items.Count + DetailPageSize - 1) / DetailPageSize)"
+                                       PageChanged="@(page => detailPage = page)" />
                 </td></tr>
             }
         }
@@ -65,6 +67,8 @@
     private IReadOnlyList<CorrespondentCommissionItemDto>? previousItems;
     private List<DayGroup> days = [];
     private DateTime? selectedDay;
+    private const int DetailPageSize = 50;
+    private int detailPage = 1;
     protected override void OnParametersSet()
     {
         if (ReferenceEquals(previousItems, Items)) return;
@@ -72,7 +76,7 @@
         days = Items.GroupBy(x => x.HawalaDate.ToLocalTime().Date).OrderBy(x => x.Key)
             .Select(day => new DayGroup(day.Key, day.OrderBy(x => x.HawalaDate).ThenBy(x => x.HawalaNumber).ToList())).ToList();
     }
-    internal void ToggleDay(DateTime date) { selectedDay = selectedDay == date ? null : date; StateHasChanged(); }
+    internal void ToggleDay(DateTime date) { selectedDay = selectedDay == date ? null : date; detailPage = 1; StateHasChanged(); }
     private static decimal Total(IEnumerable<CorrespondentCommissionItemDto> items, string currency) =>
         items.Where(x => string.Equals(x.CurrencyCode, currency, StringComparison.OrdinalIgnoreCase)).Sum(x => x.SourceAmount);
     private static string Money(decimal value) => AmountValueHelper.Format(value);

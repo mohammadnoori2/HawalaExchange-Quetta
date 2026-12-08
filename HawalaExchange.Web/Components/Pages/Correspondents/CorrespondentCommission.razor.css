@@ -1,0 +1,5 @@
+.commission-post-dock {
+    position: fixed;
+    inset: auto auto 1rem 1rem;
+    z-index: 1020;
+}

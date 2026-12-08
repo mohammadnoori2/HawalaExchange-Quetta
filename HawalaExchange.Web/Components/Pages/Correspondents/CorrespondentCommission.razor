@@ -206,9 +206,16 @@
                 }
                 else if (!isOutgoing)
                 {
-                    <ReceivedCommissionDailyBreakdown Items="preview.Items" TotalCommissionUsd="preview.TotalCommissionUsd" />
+                    <div class="d-flex gap-2 flex-wrap mb-3">
+                        <button type="button" class="btn btn-outline-primary" aria-expanded="@showReceivedDetails" @onclick="() => showReceivedDetails = !showReceivedDetails">جزئیات حواله‌ها</button>
+                        <button type="button" class="btn btn-outline-secondary" aria-expanded="@showReceivedDaily" @onclick="() => showReceivedDaily = !showReceivedDaily">تفکیک روزانه</button>
+                    </div>
+                    @if (showReceivedDaily)
+                    {
+                        <ReceivedCommissionDailyBreakdown Items="preview.Items" TotalCommissionUsd="preview.TotalCommissionUsd" />
+                    }
                 }
-                @if (!isOrigin)
+                @if (isOutgoing || !isOrigin && showReceivedDetails)
                 {
                 <h6 class="fw-bold mb-3">جزئیات تمام حواله‌ها</h6>
                 <div class="table-card mb-4">
@@ -216,7 +223,7 @@
                         <GlobalDataGrid class="table-modern table-striped-modern">
                             <thead><tr><th>نمبر مسلسل</th><th>تاریخ</th>@if (isOutgoing || isOrigin){<th>محل پرداخت</th><th>کمیشن هر لک</th>}<th>مبلغ</th>@if (!isOutgoing){<th>روز تبدیل</th><th>معادل 1 USD به ارز اصلی</th><th>مبنای <CurrencyBadge Code="USD" /></th>}<th>@(isOutgoing ? "کمیشن به ارز اصلی" : "سهم کمیشن USD")</th></tr></thead>
                             <tbody>
-                            @foreach (var item in preview.Items)
+                            @foreach (var item in isOutgoing ? preview.Items.AsEnumerable() : preview.Items.Skip((receivedPage - 1) * ReceivedPageSize).Take(ReceivedPageSize))
                             {
                                 <tr><td>@item.HawalaNumber</td><td>@DisplayDates.Date(item.HawalaDate)</td>
                                     @if (isOutgoing || isOrigin)
@@ -238,6 +245,13 @@
                             </tbody>
                         </GlobalDataGrid>
                     </div></div>
+                    @if (!isOutgoing)
+                    {
+                        <div class="p-2">
+                            <CompactPagination CurrentPage="@receivedPage" TotalPages="@((preview.Items.Count + ReceivedPageSize - 1) / ReceivedPageSize)"
+                                               PageChanged="@(page => receivedPage = page)" />
+                        </div>
+                    }
                 </div>
 
                 }
@@ -245,6 +259,11 @@
                     <span>@(isOutgoing
                         ? $"پس از تأیید، مقصد {string.Join(" / ",preview.Items.GroupBy(x=>x.CurrencyCode).Select(g=>$"{g.Sum(x=>x.CommissionAfn).ToWholeMoney()} {g.Key}"))} طلبکار و هزینه شرکت ثبت می‌شود؛ فرستنده بدهکار نمی‌شود."
                         : $"پس از تأیید، نمایندگی فرستنده {preview.TotalCommissionUsd.ToWholeMoney()} USD بدهکار و درآمد کمیشن ثبت می‌شود.")</span>
+                </div>
+            }
+            @if (preview.HawalaCount > 0)
+            {
+                <div class="commission-post-dock">
                     <PermissionAction Actions="Calculate"><button data-commission-post class="btn-modern btn-success-modern" disabled="@(!CanPost)" @onclick="PostBatch">
                         <i class="bi bi-check2-circle"></i> تأیید و ثبت حسابداری
                     </button></PermissionAction>
@@ -469,6 +488,10 @@
     private CorrespondentCommissionPreviewRequestDto request = new();
     private CorrespondentCommissionDefaultsDto savedDefaults = new();
     private CorrespondentCommissionPreviewDto? preview;
+    private const int ReceivedPageSize = 50;
+    private int receivedPage = 1;
+    private bool showReceivedDetails;
+    private bool showReceivedDaily;
     private readonly RecordFilterSet historyFilters = new();
     private List<CorrespondentCommissionBatchDto> baseHistory = [];
     private List<CorrespondentCommissionBatchDto> history { get => historyFilters.Apply(baseHistory).ToList(); set => baseHistory = value; }
@@ -544,6 +567,8 @@
             // Ignore a result if navigation or an input changed while SQL was running.
             if (revision != inputRevision) return;
             preview = result;
+            receivedPage = 1;
+            showReceivedDetails = showReceivedDaily = false;
             request.Rates = preview.Rates;
             if (isOutgoing)
                 request.LocationCurrencyRates = preview.LocationCurrencyRates.Select(x =>

@@ -20,5 +20,6 @@ namespace HawalaExchange.Application.Interfaces.Services
         Task<CorrespondentPeriodDto> ClosePeriodAsync(long id, CloseCorrespondentPeriodDto dto);
         Task<IReadOnlyList<CorrespondentPeriodDto>> GetPeriodsAsync(long id);
         Task<CorrespondentPeriodDto?> GetPeriodAsync(long periodId);
+        Task<IReadOnlyList<HawalaDto>> GetPeriodHawalasAsync(long correspondentId, long periodId, int page);
     }
 }

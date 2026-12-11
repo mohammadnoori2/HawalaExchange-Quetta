@@ -70,7 +70,7 @@ public static class PermissionOperationMap
         if(service=="ITransactionService" && method=="MarkAsPaidAsync") { module="HawalaExecution"; action="Execute"; }
         if(service=="IHawalaService" && method is "GetPaymentHistoryAsync" or "GetPaymentBatchAsync") { module="HawalaExecution"; action="View"; }
         if(service=="IHawalaService" && method=="ResolvePaymentLocationAccountAsync")action="View";
-        if(service=="ICorrespondentService" && method is "ClosePeriodAsync" or "GetPeriodClosePreviewAsync" or "GetPeriodsAsync" or "GetPeriodAsync") { module="Periods"; action=method=="ClosePeriodAsync"?"Close":"View"; }
+        if(service=="ICorrespondentService" && method is "ClosePeriodAsync" or "GetPeriodClosePreviewAsync" or "GetPeriodsAsync" or "GetPeriodAsync" or "GetPeriodHawalasAsync") { module="Periods"; action=method=="ClosePeriodAsync"?"Close":"View"; }
         if(service=="IJournalService" && method=="CloseCashDayAsync")action="Close";
         if(action is null)throw new UnauthorizedAccessException("Unmapped operation: "+service+"."+method);
         var key=$"{module}.{action}";

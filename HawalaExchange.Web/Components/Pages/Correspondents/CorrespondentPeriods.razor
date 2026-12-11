@@ -76,15 +76,23 @@
             }
         </div>
 
+        @ActivityTable(selected.Activity)
+
         <div class="modern-card p-3">
             <h6 class="mb-3">حواله‌های شامل این دوره</h6>
+            <button type="button" class="btn btn-outline-primary mb-2" disabled="@(busy || selected.HawalaCount == 0)"
+                    aria-expanded="@(hawalaPage > 0 ? "true" : "false")" @onclick="ToggleHawalasAsync">
+                @(hawalaPage > 0 ? "بستن فهرست حواله‌ها" : "نمایش فهرست حواله‌ها")
+            </button>
+            @if (hawalaPage > 0)
+            {
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr><th>نمبر مسلسل</th><th>نوع</th><th>مبلغ</th><th>وضعیت</th><th>تاریخ</th></tr>
                     </thead>
                     <tbody>
-                        @foreach (var hawala in selected.Hawalas)
+                        @foreach (var hawala in periodHawalas)
                         {
                             <tr>
                                 <td class="fw-semibold">@hawala.Number</td>
@@ -97,6 +105,10 @@
                     </tbody>
                 </table>
             </div>
+            <CompactPagination CurrentPage="@hawalaPage"
+                               TotalPages="@((selected.HawalaCount + CorrespondentPeriodDto.HawalaPageSize - 1) / CorrespondentPeriodDto.HawalaPageSize)"
+                               PageChanged="LoadHawalaPageAsync" />
+            }
         </div>
     }
     else
@@ -132,6 +144,8 @@
                     @StatCard("پرداخت‌شده", closePreview.PaidCount, "text-bg-success")
                     @StatCard("لغوشده", closePreview.CancelledCount, "text-bg-danger")
                 </div>
+
+                @ActivityTable(closePreview.Activity)
 
                 <div class="row g-3 mb-3">
                     <div class="col-lg-6">
@@ -216,7 +230,16 @@
 @code {
     private async Task RefreshPageDataAsync()
     {
-        if (PeriodId.HasValue) selected = await CorrespondentService.GetPeriodAsync(PeriodId.Value); else periods = (await CorrespondentService.GetPeriodsAsync(CorrespondentId)).ToList(); if (closePreview != null) closePreview = await CorrespondentService.GetPeriodClosePreviewAsync(CorrespondentId);
+        if (PeriodId.HasValue)
+        {
+            selected = await CorrespondentService.GetPeriodAsync(PeriodId.Value);
+            if (hawalaPage > 0) await LoadHawalaPageAsync(hawalaPage);
+        }
+        else
+        {
+            periods = (await CorrespondentService.GetPeriodsAsync(CorrespondentId)).ToList();
+            if (closePreview != null) closePreview = await CorrespondentService.GetPeriodClosePreviewAsync(CorrespondentId);
+        }
     }
     [Parameter] public long CorrespondentId { get; set; }
     [Parameter] public long? PeriodId { get; set; }
@@ -229,14 +252,85 @@
     private string? note;
     private string? error;
     private bool busy;
+    private int hawalaPage;
+    private IReadOnlyList<HawalaDto> periodHawalas = [];
+
+    private Task ToggleHawalasAsync()
+    {
+        if (hawalaPage == 0) return LoadHawalaPageAsync(1);
+        hawalaPage = 0;
+        periodHawalas = [];
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadHawalaPageAsync(int page)
+    {
+        if (busy || selected?.CorrespondentId != CorrespondentId || PeriodId is not long id) return;
+        busy = true;
+        error = null;
+        try
+        {
+            var rows = await CorrespondentService.GetPeriodHawalasAsync(CorrespondentId, id, page);
+            if (PeriodId != id) return;
+            periodHawalas = rows;
+            hawalaPage = page;
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private static readonly (string Kind, string Label)[] ActivityLabels =
+    [
+        ("HawalaReceive", "حواله‌های دریافتی تبدیل‌شده"),
+        ("HawalaSend", "حواله‌های ارسالی تبدیل‌شده"),
+        ("HawalaReceiveOriginal", "حواله‌های دریافتی به ارز اصلی"),
+        ("HawalaSendOriginal", "حواله‌های ارسالی به ارز اصلی"),
+        ("Deposit", "مجموع رسید"),
+        ("Withdraw", "مجموع برد"),
+        ("Commission", "خالص کمیشن دوره‌ای"),
+        ("OpeningBalance", "خالص موجودی افتتاحیهٔ ثبت‌شده"),
+        ("ExchangeFrom", "تبدیل اسعار — مبلغ واگذارشده"),
+        ("ExchangeTo", "تبدیل اسعار — مبلغ دریافت‌شده")
+    ];
+
+    private RenderFragment ActivityTable(IReadOnlyList<CorrespondentPeriodActivityDto> activity) => @<div class="modern-card p-3 mb-3">
+        <h6>خلاصه فعالیت دوره</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>نوع عملیات</th><th>مجموع به تفکیک ارز</th></tr></thead>
+                <tbody>
+                    @foreach (var (kind, label) in ActivityLabels)
+                    {
+                        var totals = activity.Where(x => x.Kind == kind).OrderBy(x => x.CurrencyCode).ToList();
+                        <tr><th scope="row">@label</th><td>
+                            @if (totals.Count == 0) { <span>۰</span> }
+                            @foreach (var total in totals)
+                            {
+                                <span class="d-inline-block me-3">
+                                    <bdi dir="ltr">@MoneyFormatHelper.Format(Math.Abs(total.Amount)) <CurrencyBadge Code="@total.CurrencyCode" /></bdi>
+                                    @if (kind is "Commission" or "OpeningBalance" && total.Amount != 0)
+                                    {
+                                        <span>(@(total.Amount > 0 ? "طلبکار" : "بدهکار"))</span>
+                                    }
+                                </span>
+                            }
+                        </td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>;
 
     protected override async Task OnParametersSetAsync()
     {
         error = null;
         closePreview = null;
+        hawalaPage = 0;
+        periodHawalas = [];
         if (PeriodId.HasValue)
         {
             selected = await CorrespondentService.GetPeriodAsync(PeriodId.Value);
+            if (selected?.CorrespondentId != CorrespondentId) selected = null;
             if (selected == null) error = "دوره موردنظر پیدا نشد.";
         }
         else

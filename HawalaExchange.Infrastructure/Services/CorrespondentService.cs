@@ -434,10 +434,10 @@ namespace HawalaExchange.Application.Services
                 })
                 .OrderBy(x => x.Code)
                 .ToListAsync();
-            var hawalaStats = await _context.Hawalas.AsNoTracking()
+            var periodHawalas = _context.Hawalas.AsNoTracking()
                 .Where(x => x.CorrespondentId == id && x.CreatedAt <= periodTo &&
-                            !_context.CorrespondentAccountPeriodHawalas.Any(closed => closed.HawalaId == x.Id))
-                .GroupBy(_ => 1)
+                            !_context.CorrespondentAccountPeriodHawalas.Any(closed => closed.HawalaId == x.Id));
+            var hawalaStats = await periodHawalas.GroupBy(_ => 1)
                 .Select(group => new
                 {
                     Total = group.Count(),
@@ -455,6 +455,7 @@ namespace HawalaExchange.Application.Services
                 PeriodFrom = periodFrom,
                 PeriodTo = periodTo,
                 HawalaCount = hawalaStats?.Total ?? 0,
+                Activity = await GetPeriodActivityAsync(periodHawalas, id, periodFrom, periodTo, last is null),
                 ReceiveCount = hawalaStats?.Receive ?? 0,
                 SendCount = hawalaStats?.Send ?? 0,
                 PendingCount = hawalaStats?.Pending ?? 0,
@@ -562,11 +563,98 @@ namespace HawalaExchange.Application.Services
                         }).ToList()
                 }).ToListAsync();
 
+        public async Task<IReadOnlyList<HawalaDto>> GetPeriodHawalasAsync(long correspondentId, long periodId, int page)
+        {
+            var members = _context.CorrespondentAccountPeriodHawalas
+                .Where(x => x.PeriodId == periodId && x.Period.CorrespondentId == correspondentId);
+            var rows = await _context.Hawalas.AsNoTracking().Include(x => x.FromCurrency)
+                .Where(x => members.Any(member => member.HawalaId == x.Id))
+                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+                .Skip((Math.Max(1, page) - 1) * CorrespondentPeriodDto.HawalaPageSize)
+                .Take(CorrespondentPeriodDto.HawalaPageSize).ToListAsync();
+            return _mapper.Map<List<HawalaDto>>(rows);
+        }
+
+        private async Task<List<CorrespondentPeriodActivityDto>> GetPeriodActivityAsync(
+            IQueryable<Hawala> hawalas, long correspondentId, DateTime from, DateTime to, bool firstPeriod,
+            long? closedPeriodId = null)
+        {
+            var eligible = hawalas.Where(x => !x.IsDeleted && x.Status != "Cancel" &&
+                (x.HawalaType == "HawalaReceive" || x.HawalaType == "HawalaSend"));
+            var conversions = _context.CorrespondentSettlementConversionHawalaItems.AsNoTracking()
+                .Where(x => x.Conversion.CreatedAt <= to && x.Conversion.Transaction.Status != "Cancel" &&
+                    x.SourceCurrencyId == (x.Hawala.HawalaType == "HawalaSend" ? x.Hawala.ToCurrencyId : x.Hawala.FromCurrencyId));
+            var converted = await conversions.Where(x => eligible.Select(h => h.Id).Contains(x.HawalaId))
+                .GroupBy(x => new { x.Hawala.HawalaType, x.Conversion.TargetCurrency.Code })
+                .Select(g => new CorrespondentPeriodActivityDto(g.Key.HawalaType, g.Key.Code,
+                    g.Sum(x => Math.Abs(x.TargetTalabKar - x.TargetBadehKar)))).ToListAsync();
+            var originals = await eligible.Where(h => !conversions.Any(x => x.HawalaId == h.Id))
+                .Select(h => new
+                {
+                    h.HawalaType,
+                    Code = h.HawalaType == "HawalaSend" ? h.ToCurrency!.Code : h.FromCurrency!.Code,
+                    Amount = h.HawalaType == "HawalaSend" ? h.ToAmount ?? h.FromAmount : h.FromAmount
+                })
+                .GroupBy(x => new { x.HawalaType, x.Code })
+                .Select(g => new CorrespondentPeriodActivityDto(g.Key.HawalaType + "Original", g.Key.Code, g.Sum(x => x.Amount)))
+                .ToListAsync();
+
+            var money = await _context.AccountMoneyOperations.AsNoTracking()
+                .Where(x => !x.IsDeleted && x.Account.CorrespondentId == correspondentId &&
+                    x.OperationDate <= to && (x.OperationDate > from || firstPeriod && x.OperationDate == from))
+                .GroupBy(x => new { x.OperationType, x.Currency.Code })
+                .Select(g => new CorrespondentPeriodActivityDto(g.Key.OperationType, g.Key.Code, g.Sum(x => x.Amount)))
+                .ToListAsync();
+            var exchanges = _context.MoneyExchangeOperations.AsNoTracking()
+                .Where(x => !x.IsDeleted && x.ExchangeDate <= to &&
+                    (x.ExchangeDate > from || firstPeriod && x.ExchangeDate == from));
+            var sold = await exchanges.Where(x => x.FromAccount.CorrespondentId == correspondentId)
+                .GroupBy(x => x.FromCurrency.Code)
+                .Select(g => new CorrespondentPeriodActivityDto("ExchangeFrom", g.Key, g.Sum(x => x.FromAmount))).ToListAsync();
+            var bought = await exchanges.Where(x => x.ToAccount.CorrespondentId == correspondentId)
+                .GroupBy(x => x.ToCurrency.Code)
+                .Select(g => new CorrespondentPeriodActivityDto("ExchangeTo", g.Key, g.Sum(x => x.ToAmount))).ToListAsync();
+            var recognized = _context.Database.IsNpgsql()
+                ? _context.Database.SqlQuery<long>($"""
+                    SELECT "TransactionId" AS "Value" FROM public."CorrespondentCommissionRecognitions"
+                    WHERE "TenantId" = {_context.CurrentTenantId} AND "PeriodId" = {closedPeriodId}
+                    """)
+                : _context.Database.SqlQuery<long>($"""
+                    SELECT TransactionId AS [Value] FROM dbo.CorrespondentCommissionRecognitions
+                    WHERE TenantId = {_context.CurrentTenantId} AND PeriodId = {closedPeriodId}
+                    """);
+            var periodCommissions = _context.Database.IsNpgsql()
+                ? _context.Database.SqlQuery<long>($"""
+                    SELECT "TransactionId" AS "Value" FROM public."CorrespondentCommissionRecognitions" WHERE "TenantId" = {_context.CurrentTenantId}
+                    """)
+                : _context.Database.SqlQuery<long>($"""
+                    SELECT TransactionId AS [Value] FROM dbo.CorrespondentCommissionRecognitions WHERE TenantId = {_context.CurrentTenantId}
+                    """);
+            var ledger = _context.LedgerEntries.AsNoTracking().Where(x =>
+                x.Account!.CorrespondentId == correspondentId && x.CreatedAt <= to && x.TransactionId.HasValue);
+            var commissionEntries = ledger.Where(x => x.Transaction!.TransactionType == "PeriodicCorrespondentCommission" ||
+                x.Transaction.TransactionType == "PeriodicOutgoingCommission" ||
+                x.Transaction.TransactionType == "PeriodicForwardingCommission" ||
+                x.Transaction.TransactionType == "PeriodicCorrespondentCommissionReversal");
+            commissionEntries = closedPeriodId.HasValue
+                ? commissionEntries.Where(x => recognized.Contains(x.TransactionId!.Value))
+                : commissionEntries.Where(x => !periodCommissions.Contains(x.TransactionId!.Value));
+            var commissionTotals = await commissionEntries.GroupBy(x => x.Currency!.Code)
+                .Select(g => new { Currency = g.Key, Net = g.Sum(x => x.TalabKar - x.BadehKar) }).ToListAsync();
+            var openingTotals = await ledger.Where(x => (firstPeriod || x.CreatedAt > from) &&
+                    (x.Transaction!.TransactionType == "OpeningBalance" || x.Transaction.TransactionType == "OpeningBalanceReversal"))
+                .GroupBy(x => x.Currency!.Code)
+                .Select(g => new { Currency = g.Key, Net = g.Sum(x => x.TalabKar - x.BadehKar) }).ToListAsync();
+            return converted.Concat(originals).Concat(money).Concat(sold).Concat(bought)
+                .Concat(commissionTotals.Select(x => new CorrespondentPeriodActivityDto("Commission", x.Currency, x.Net)))
+                .Concat(openingTotals.Select(x => new CorrespondentPeriodActivityDto("OpeningBalance", x.Currency, x.Net)))
+                .ToList();
+        }
+
         public async Task<CorrespondentPeriodDto?> GetPeriodAsync(long periodId)
         {
             var period = await _context.CorrespondentAccountPeriods.AsNoTracking()
                 .Include(x => x.Correspondent).Include(x => x.Balances).ThenInclude(x => x.Currency)
-                .Include(x => x.Hawalas).ThenInclude(x => x.Hawala).ThenInclude(x => x.FromCurrency)
                 .SingleOrDefaultAsync(x => x.Id == periodId);
             if (period == null) return null;
             var previousPeriodId = await _context.CorrespondentAccountPeriods.AsNoTracking()
@@ -585,15 +673,17 @@ namespace HawalaExchange.Application.Services
                         BadehKar = balance.BadehKar
                     }).ToListAsync()
                 : [];
+            var periodHawalas = _context.CorrespondentAccountPeriodHawalas.AsNoTracking()
+                .Where(x => x.PeriodId == periodId).Select(x => x.Hawala);
             return new CorrespondentPeriodDto
             {
                 Id = period.Id, CorrespondentId = period.CorrespondentId, CorrespondentName = period.Correspondent.Name,
                 PeriodNumber = period.PeriodNumber, PeriodFrom = period.PeriodFrom, PeriodTo = period.PeriodTo,
-                ClosedAt = period.ClosedAt, Note = period.Note, HawalaCount = period.Hawalas.Count,
+                ClosedAt = period.ClosedAt, Note = period.Note, HawalaCount = await periodHawalas.CountAsync(),
                 OpeningBalances = openingBalances,
                 Balances = period.Balances.Select(x => new CorrespondentPeriodBalanceDto
                     { CurrencyCode = x.Currency.Code, TalabKar = x.TalabKar, BadehKar = x.BadehKar }).ToList(),
-                Hawalas = period.Hawalas.OrderBy(x => x.Hawala.CreatedAt).Select(x => _mapper.Map<HawalaDto>(x.Hawala)).ToList()
+                Activity = await GetPeriodActivityAsync(periodHawalas, period.CorrespondentId, period.PeriodFrom, period.PeriodTo, !previousPeriodId.HasValue, period.Id)
             };
         }
 

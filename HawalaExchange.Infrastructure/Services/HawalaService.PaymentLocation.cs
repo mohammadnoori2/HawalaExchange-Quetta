@@ -26,8 +26,17 @@ public partial class HawalaService
             await DatabaseLocks.AcquireAsync(_context,$"HawalaPaymentLocation:{_context.CurrentTenantId}:{rootId}");
             var root=await _context.Hawalas.SingleAsync(x=>x.Id==rootId && !x.IsDeleted);
             await _context.Entry(root).ReloadAsync();
-            var sent=await _context.Hawalas.SingleOrDefaultAsync(x=>x.SourceHawalaId==rootId)
-                ??throw new InvalidOperationException("این حواله، حواله ارسالی وابسته برای اصلاح مقصد ندارد.");
+            var sent=await _context.Hawalas.SingleOrDefaultAsync(x=>x.SourceHawalaId==rootId);
+            if (sent is null)
+            {
+                if (root.HawalaType != "HawalaReceive" || root.Status != "Pending" ||
+                    root.PaidFromAccountId.HasValue || root.PaidAt.HasValue ||
+                    root.CancellationAccountingMode is not null || root.CompensatesHawalaId.HasValue)
+                    throw new InvalidOperationException("این حواله، حواله ارسالی وابسته برای اصلاح مقصد ندارد.");
+                await ForwardPendingReceiveForLocationAsync(root, paymentLocationId);
+                if (transaction is not null) await transaction.CommitAsync();
+                return (await GetHawalaByIdAsync(root.Id))!;
+            }
             await _context.Entry(sent).ReloadAsync();
             var ownLocation=await _context.CompanySettings.Select(x=>x.OwnPaymentLocationId).FirstOrDefaultAsync();
             if(ownLocation==paymentLocationId || root.Status=="Pending" && sent.IsDeleted)
@@ -131,6 +140,39 @@ public partial class HawalaService
         sent.Status=manual?"Pending":"Paid";
         sent.PaidAt=manual?null:now;
         sent.PaidBy=manual?null:_context.RequireCurrentUserId();
+    }
+
+    private async Task ForwardPendingReceiveForLocationAsync(Hawala root, long locationId)
+    {
+        if (root.PaymentLocationId == locationId) return;
+        await ValidatePaymentLocationAsync(locationId);
+        if (await _context.AgentPaymentBillItems.AnyAsync(x => x.HawalaId == root.Id && x.IsActive))
+            throw new InvalidOperationException("حواله در بیل پرداخت عامل قرار دارد.");
+        var destinationId = await ResolvePaymentLocationAccountCoreAsync(_context, locationId);
+        var destination = await _context.Accounts.SingleAsync(x => x.Id == destinationId && !x.IsArchived);
+        if (!destination.CorrespondentId.HasValue || destination.CorrespondentId == root.CorrespondentId)
+            throw new InvalidOperationException("محل پرداخت باید به نمایندگی مقصد دیگری مرتبط باشد.");
+        var now = DateTime.UtcNow;
+        root.PaymentLocationId = locationId;
+        root.Status = "Paid";
+        root.PaidAt = now;
+        root.PaidBy = _context.RequireCurrentUserId();
+        await ProcessHawalaReceivePaymentAsync(root, destinationId, postedAt: now);
+        var sent = await _context.Hawalas.SingleAsync(x => x.SourceHawalaId == root.Id);
+        var name = await _context.PaymentLocations.Where(x => x.Id == locationId).Select(x => x.Name).SingleAsync();
+        foreach (var row in await _context.HawalaImportRows.Where(x => x.HawalaId == root.Id).ToListAsync())
+        {
+            row.PaymentLocationId = locationId;
+            row.PaymentLocationText = name;
+            row.DestinationCorrespondentId = destination.CorrespondentId;
+            row.GeneratedSendHawalaId = sent.Id;
+        }
+        _context.AuditLogs.Add(new()
+        {
+            UserId = root.PaidBy.Value, Action = "CHANGE_PAYMENT_LOCATION", TableName = "Hawalas",
+            RecordId = root.Id, NewValue = JsonSerializer.Serialize(new { PaymentLocationId = locationId, SentId = sent.Id, SourceSettlementPreserved = true })
+        });
+        await _context.SaveChangesAsync();
     }
 
     private async Task ChangeForwardingOfficeDestinationAsync(Hawala root,Hawala sent,long locationId,bool toOffice)
